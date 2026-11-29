@@ -15,12 +15,35 @@ export interface Armazem {
 export const BUCKET_FOTOS = 'dogcity-phone-photos'
 export const LIMITES_FOTO = { bytes: 600_000, ladoMin: 64, ladoMax: 1600, dia: 60, total: 300, pagina: 30 } as const
 
+/** onde a foto foi tirada: o ponto do MUNDO DO JOGO em metros (x, z), não localização de pessoa (migração 054) */
+export interface Lugar {
+  x: number
+  z: number
+}
+/** o teto largo do mundo do jogo (a cidade tem uns 7 km de raio); o mesmo da migração 054 */
+export const TETO_LUGAR = 50_000
+
 export interface Foto {
   id: number
   at: string
   w: number
   h: number
   kind: 'front' | 'selfie' | 'avatar'
+  /** onde foi tirada (null = sem lugar: foto antiga, avatar, jogo sem a posição) */
+  place: Lugar | null
+}
+
+/** O lugar vindo de fora (a consulta da subida, uma linha do banco): os dois números finitos dentro do teto, com 1 casa; senão null. */
+export function lerLugar(x: unknown, z: unknown): Lugar | null {
+  const num = (v: unknown): number | null => {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null
+    if (typeof v !== 'string' || !/^-?\d{1,6}(\.\d{1,4})?$/.test(v.trim())) return null
+    return Number(v.trim())
+  }
+  const a = num(x)
+  const b = num(z)
+  if (a === null || b === null || Math.abs(a) > TETO_LUGAR || Math.abs(b) > TETO_LUGAR) return null
+  return { x: Math.round(a * 10) / 10, z: Math.round(b * 10) / 10 }
 }
 
 /**
@@ -80,11 +103,12 @@ function foto(v: unknown): Foto | null {
   const o = obj(v)
   const id = lerIdMensagem(o?.id)
   if (!o || !id) return null
-  return { id, at: String(o.at ?? ''), w: Number(o.w) || 0, h: Number(o.h) || 0, kind: o.kind === 'selfie' ? 'selfie' : o.kind === 'avatar' ? 'avatar' : 'front' }
+  const lugar = obj(o.place)
+  return { id, at: String(o.at ?? ''), w: Number(o.w) || 0, h: Number(o.h) || 0, kind: o.kind === 'selfie' ? 'selfie' : o.kind === 'avatar' ? 'avatar' : 'front', place: lugar ? lerLugar(lugar.x, lugar.z) : null }
 }
 
-/** POST /api/dogcity/phone/photos (corpo: o JPEG; ?kind=front|selfie) */
-export async function guardarFoto(deps: PhoneDeps, arm: Armazem, address: string, bruto: Uint8Array, kind: unknown): Promise<{ ok: true; photo: Foto } | Falha> {
+/** POST /api/dogcity/phone/photos (corpo: o JPEG; ?kind=front|selfie&x=&z=, o lugar opcional) */
+export async function guardarFoto(deps: PhoneDeps, arm: Armazem, address: string, bruto: Uint8Array, kind: unknown, lugar: Lugar | null = null): Promise<{ ok: true; photo: Foto } | Falha> {
   const me = await contaDe(deps, address)
   const limpo = limparJpeg(bruto)
   if (!limpo.ok) return limpo
@@ -92,14 +116,14 @@ export async function guardarFoto(deps: PhoneDeps, arm: Armazem, address: string
   // o caminho não diz nada sobre a carteira: a conta (uuid interno) e um nome sorteado
   const caminho = `${me}/${randomUUID()}.jpg`
   await arm.gravar(caminho, limpo.bytes)
-  const r = obj(await deps.rpc('dogcity_phone_photo_add', { p_me: me, p_path: caminho, p_bytes: limpo.bytes.length, p_w: limpo.w, p_h: limpo.h, p_kind: tipo, p_cap_day: LIMITES_FOTO.dia, p_cap_total: LIMITES_FOTO.total }))
+  const r = obj(await deps.rpc('dogcity_phone_photo_add', { p_me: me, p_path: caminho, p_bytes: limpo.bytes.length, p_w: limpo.w, p_h: limpo.h, p_kind: tipo, p_cap_day: LIMITES_FOTO.dia, p_cap_total: LIMITES_FOTO.total, p_x: lugar?.x ?? null, p_z: lugar?.z ?? null }))
   const id = lerIdMensagem(r?.id)
   if (r?.status !== 'ok' || !id) {
     // o registro não entrou (teto): o arquivo não fica órfão no bucket
     await arm.apagar(caminho).catch(() => undefined)
     return { ok: false, why: r?.status === 'cap_day' || r?.status === 'cap_total' ? r.status : 'failed' }
   }
-  return { ok: true, photo: { id, at: new Date().toISOString(), w: limpo.w, h: limpo.h, kind: tipo } }
+  return { ok: true, photo: { id, at: new Date().toISOString(), w: limpo.w, h: limpo.h, kind: tipo, place: lugar } }
 }
 
 /** GET /api/dogcity/phone/photos?before= */
