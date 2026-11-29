@@ -18,7 +18,16 @@ import {
 import type { FetchLike } from './price-sources'
 
 const MEMPOOL = 'https://mempool.space/api'
-/** páginas de 25 transações confirmadas por varredura (as anteriores a isto nunca foram pagamento de licença) */
+/**
+ * Os exploradores que a varredura lê, em ordem de preferência. Os dois falam a mesma API (Esplora) e devolvem a mesma
+ * transação, campo a campo (conferido em 29/11/2026 nos 41 pagamentos do endereço do fundo). O segundo só entra quando
+ * o primeiro falha ou passa do tempo: da Vercel, o mempool.space passou a estourar os 8 s em metade das voltas, e a
+ * varredura inteira caía com ele. Quem falhou não é chamado de novo para a cadeia na mesma volta; os dois falhando, a
+ * volta falha como antes e a próxima tenta de novo. A confiança é a de sempre: um explorador público diz o que chegou
+ * ao endereço, e o crédito segue as regras de licence-btc.ts (6 confirmações, cotação, teto).
+ */
+export const EXPLORERS: readonly string[] = [MEMPOOL, 'https://blockstream.info/api']
+/** páginas de transações confirmadas por varredura (25 ou 50 por página, conforme o explorador; as anteriores a isto nunca foram pagamento de licença) */
 export const MAX_PAGES = 4
 
 export interface ChainPayment {
@@ -60,9 +69,9 @@ export function paymentsFromTx(tx: any): ChainPayment[] {
   return out
 }
 
-async function json(f: FetchLike, url: string): Promise<any> {
+async function json(f: FetchLike, url: string, ms = 8_000): Promise<any> {
   const ctrl = new AbortController()
-  const t = setTimeout(() => ctrl.abort(), 8_000)
+  const t = setTimeout(() => ctrl.abort(), ms)
   try {
     const r = await f(url, { signal: ctrl.signal, cache: 'no-store' })
     if (!r.ok) throw new Error(`${url} ${r.status}`)
@@ -72,19 +81,38 @@ async function json(f: FetchLike, url: string): Promise<any> {
   }
 }
 
-/** Lê a ponta e os pagamentos recentes ao endereço do fundo, mais a primeira vista das não confirmadas. */
-export async function readChain(f: FetchLike, pages = MAX_PAGES): Promise<{
+/**
+ * Lê a ponta e os pagamentos recentes ao endereço do fundo, mais a primeira vista das não confirmadas.
+ * `explorer` diz de quem veio a cadeia (o primeiro da lista, ou o seguinte se ele falhou nesta volta).
+ */
+export async function readChain(f: FetchLike, pages = MAX_PAGES, explorers: readonly string[] = EXPLORERS): Promise<{
   tip: number
   payments: ChainPayment[]
   firstSeenMs: Map<string, number>
+  explorer: string
 }> {
-  const tip = Number(await json(f, `${MEMPOOL}/blocks/tip/height`))
+  if (explorers.length === 0) throw new Error('no explorer')
+  let at = 0
+  // uma leitura da cadeia: tenta o explorador da vez e, se ele falhar (tempo, HTTP, corpo que não é JSON), passa ao seguinte
+  // e fica nele. O cursor das páginas é o txid, igual nos dois, então a troca pode acontecer no meio da paginação.
+  const get = async (path: string): Promise<any> => {
+    for (;;) {
+      try {
+        return await json(f, `${explorers[at]}${path}`)
+      } catch (e) {
+        if (at + 1 >= explorers.length) throw e
+        console.warn(`[licence-btc] ${explorers[at]} failed (${(e as Error)?.name || 'Error'}); using ${explorers[at + 1]}`)
+        at++
+      }
+    }
+  }
+  const tip = Number(await get('/blocks/tip/height'))
   if (!Number.isSafeInteger(tip) || tip <= 0) throw new Error('bad tip height')
   const payments: ChainPayment[] = []
   const unconfirmed: string[] = []
-  let url = `${MEMPOOL}/address/${FUND_BTC_ADDRESS}/txs`
+  let path = `/address/${FUND_BTC_ADDRESS}/txs`
   for (let p = 0; p < pages; p++) {
-    const txs: any[] = await json(f, url)
+    const txs: any[] = await get(path)
     if (!Array.isArray(txs) || txs.length === 0) break
     for (const tx of txs) {
       const ps = paymentsFromTx(tx)
@@ -92,21 +120,25 @@ export async function readChain(f: FetchLike, pages = MAX_PAGES): Promise<{
       if (ps.length && !ps[0].confirmed) unconfirmed.push(ps[0].txid)
     }
     const confirmed = txs.filter((t) => t?.status?.confirmed === true)
-    // a primeira página traz as da mempool mais 25 confirmadas; as seguintes só confirmadas
+    // a primeira página traz as da mempool mais as confirmadas (25 ou 50, conforme o explorador); as seguintes só confirmadas
     if (confirmed.length < 25) break
-    url = `${MEMPOOL}/address/${FUND_BTC_ADDRESS}/txs/chain/${confirmed[confirmed.length - 1].txid}`
+    // o cursor vem do explorador e vai para uma URL: só segue se for um txid de verdade
+    const last = String(confirmed[confirmed.length - 1]?.txid ?? '').toLowerCase()
+    if (!/^[0-9a-f]{64}$/.test(last)) break
+    path = `/address/${FUND_BTC_ADDRESS}/txs/chain/${last}`
   }
   const firstSeenMs = new Map<string, number>()
   const ids = [...new Set(unconfirmed)].slice(0, 50)
   if (ids.length) {
-    // 0 = a rede não sabe; qualquer coisa que não seja inteiro positivo é ignorada
-    const times = await json(f, `${MEMPOOL}/v1/transaction-times?${ids.map((i) => `txId[]=${i}`).join('&')}`).catch(() => [])
+    // só o mempool.space sabe a primeira vista. 0 = a rede não sabe; qualquer coisa que não seja inteiro positivo é ignorada.
+    // Se ele acabou de falhar nesta volta, a espera é curta: sem resposta, vale a nossa primeira vista, como sempre.
+    const times = await json(f, `${MEMPOOL}/v1/transaction-times?${ids.map((i) => `txId[]=${i}`).join('&')}`, at === 0 ? 8_000 : 3_000).catch(() => [])
     ids.forEach((id, i) => {
       const t = Number(Array.isArray(times) ? times[i] : 0)
       if (Number.isSafeInteger(t) && t > 0) firstSeenMs.set(id, t * 1000)
     })
   }
-  return { tip, payments, firstSeenMs }
+  return { tip, payments, firstSeenMs, explorer: explorers[at] }
 }
 
 // ── A VARREDURA ─────────────────────────────────────────────────────────────
