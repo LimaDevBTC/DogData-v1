@@ -29,7 +29,7 @@
     { "name": "Address", "description": "Per-address data: balances, transactions, behavioral profile" },
     { "name": "Transactions", "description": "Bitcoin L1 DOG transactions — feeds, search, heatmaps" },
     { "name": "Stats", "description": "Aggregated DOG token statistics" },
-    { "name": "Price", "description": "Real-time DOG price from 10 exchanges (4 CEX + 2 BTC-L2 DEX + 4 Solana DEX)" },
+    { "name": "Price", "description": "Real-time DOG price from 9 exchanges (3 CEX + 2 BTC-L2 DEX + 4 Solana DEX)" },
     { "name": "Markets", "description": "Aggregated multi-exchange market data" },
     { "name": "Metrics", "description": "On-chain metrics: UTXO distribution, concentration, realized cap, supply profit/loss" },
     { "name": "Forensic", "description": "Behavioral forensic analysis of holder patterns and Diamond Score" },
@@ -491,9 +491,6 @@
     },
     "/price/mexc": {
       "get": { "tags": ["Price"], "summary": "DOG price — MEXC (CEX, DOG/USDT)", "responses": { "200": { "description": "Normalized price", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NormalizedPrice" } } } } } }
-    },
-    "/price/bitget": {
-      "get": { "tags": ["Price"], "summary": "DOG price — Bitget (CEX, DOG/USDT)", "responses": { "200": { "description": "Normalized price", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NormalizedPrice" } } } } } }
     },
     "/price/bitflow": {
       "get": { "tags": ["Price"], "summary": "DOG price — Bitflow (Stacks AMM, DOG/sBTC)", "responses": { "200": { "description": "Normalized price", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NormalizedPrice" } } } } } }

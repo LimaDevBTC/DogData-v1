@@ -91,7 +91,6 @@ export async function GET() {
         kraken: '/api/price/kraken',
         gateio: '/api/price/gateio',
         mexc: '/api/price/mexc',
-        bitget: '/api/price/bitget',
         bitflow: '/api/price/bitflow',
         dogswap: '/api/price/dogswap',
         all_markets: '/api/markets',
