@@ -40,7 +40,7 @@ export const RULES: { lead: string; text: string }[] = [
   },
   {
     lead: "Ambassador",
-    text: "Points credited for the neighbours you invited.",
+    text: "Points from the neighbours you invite, your daily check-in and your missions.",
   },
   {
     lead: "This week",
@@ -59,7 +59,7 @@ export const RULES: { lead: string; text: string }[] = [
 export const EMPTY_TEXT: Record<Board, string> = {
   total: "No points on the board yet. The first ones will show up here.",
   login: "No check-in points yet. The first ones will show up here.",
-  ambassador: "No ambassador points yet. The first ones will show up here.",
+  ambassador: "No ambassador points yet. Invite neighbours, check in and finish missions to show up here.",
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 })
