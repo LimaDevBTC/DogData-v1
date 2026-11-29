@@ -17,16 +17,9 @@ interface PriceData {
   stale?: boolean;
 }
 
+// 29/11/2026: a Bitget deslistou o DOG e saiu do painel. A Kraken abre a fileira das corretoras e ocupa duas colunas
+// (renderFeaturedCard); as outras duas corretoras fecham a fileira e as quatro DEX da Solana ficam na de baixo.
 const exchanges = [
-  {
-    name: 'MEXC',
-    apiUrl: '/api/price/mexc',
-    color: 'from-blue-400 to-blue-600',
-    borderColor: 'border-blue-500/[0.1]',
-    hoverBorderColor: 'hover:border-blue-500/[0.2]',
-    icon: 'M',
-    working: true
-  },
   {
     name: 'Kraken',
     apiUrl: '/api/price/kraken',
@@ -37,21 +30,21 @@ const exchanges = [
     working: true
   },
   {
+    name: 'MEXC',
+    apiUrl: '/api/price/mexc',
+    color: 'from-blue-400 to-blue-600',
+    borderColor: 'border-blue-500/[0.1]',
+    hoverBorderColor: 'hover:border-blue-500/[0.2]',
+    icon: 'M',
+    working: true
+  },
+  {
     name: 'Gate.io',
     apiUrl: '/api/price/gateio',
     color: 'from-green-400 to-green-600',
     borderColor: 'border-green-500/[0.1]',
     hoverBorderColor: 'hover:border-green-500/[0.2]',
     icon: 'G',
-    working: true
-  },
-  {
-    name: 'Bitget',
-    apiUrl: '/api/price/bitget',
-    color: 'from-cyan-400 to-blue-500',
-    borderColor: 'border-cyan-500/[0.1]',
-    hoverBorderColor: 'hover:border-cyan-500/[0.2]',
-    icon: 'B',
     working: true
   },
   {
@@ -357,7 +350,7 @@ export function PriceCards() {
                           : exchange.name
                       }.png`}
                       alt={exchange.name}
-                      className={`w-auto object-contain object-left ${exchange.name === 'Gate.io' || exchange.name === 'Bitget' ? 'h-5 md:h-7 max-w-[80px] md:max-w-[100px]' : exchange.name === 'Orca' || exchange.name === 'Meteora' ? 'h-3.5 md:h-5 max-w-[70px] md:max-w-[90px]' : exchange.name === 'Jupiter' || exchange.name === 'Raydium' ? 'h-4 md:h-6 max-w-[80px] md:max-w-[100px]' : 'h-7 md:h-10'}`}
+                      className={`w-auto object-contain object-left ${exchange.name === 'Gate.io' ? 'h-5 md:h-7 max-w-[80px] md:max-w-[100px]' : exchange.name === 'Orca' || exchange.name === 'Meteora' ? 'h-3.5 md:h-5 max-w-[70px] md:max-w-[90px]' : exchange.name === 'Jupiter' || exchange.name === 'Raydium' ? 'h-4 md:h-6 max-w-[80px] md:max-w-[100px]' : 'h-7 md:h-10'}`}
                       onError={(e) => {
                         e.currentTarget.style.display = 'none';
                         const fallback = e.currentTarget.nextElementSibling as HTMLElement;
@@ -411,6 +404,74 @@ export function PriceCards() {
               </CardContent>
             </Card>
           );
+  };
+
+  // A Kraken em destaque: duas colunas, no desenho deitado dos cartões dos parceiros (logo, preço, variação).
+  const renderFeaturedCard = (exchange: typeof exchanges[0]) => {
+    const priceData = prices.find((p) => p.exchange === exchange.name);
+    const isStale = !!priceData?.stale;
+    const change = priceData?.change24h;
+    const hasChange = change !== undefined && change !== null && !isNaN(change) && change !== 0;
+
+    return (
+      <Card
+        key={exchange.name}
+        variant="glass"
+        className={`stagger-item col-span-2 ${exchange.borderColor} ${exchange.hoverBorderColor} transition-all h-full`}
+      >
+        <CardContent className="p-2.5 md:p-6 h-full">
+          <div className="flex items-center gap-2 min-[360px]:gap-3 md:gap-6 lg:gap-4 xl:gap-5 2xl:gap-6 h-full">
+            {/* Logo: o wordmark oficial em SVG, nítido em qualquer tamanho. Os tamanhos por largura foram medidos para o preço caber inteiro de 320 a 2560 px */}
+            <img
+              src="/kraken-wordmark.svg"
+              alt={exchange.name}
+              className="h-3.5 min-[360px]:h-[18px] md:h-9 lg:h-5 xl:h-8 w-auto object-contain flex-shrink-0"
+            />
+
+            {/* Price + pair */}
+            <div className="flex-1 flex flex-col gap-0.5 md:gap-1.5 min-w-0">
+              {isLoading && !priceData ? (
+                <div className="space-y-2">
+                  <div className="h-6 bg-white/[0.04] animate-pulse rounded"></div>
+                  <div className="h-3 bg-white/[0.03] animate-pulse rounded w-2/3"></div>
+                </div>
+              ) : (
+                <>
+                  <div className={`metric-value text-sm md:text-2xl lg:text-xl xl:text-2xl font-bold font-mono leading-tight whitespace-nowrap bg-gradient-to-r ${exchange.color} bg-clip-text text-transparent`}>
+                    {formatPrice(priceData?.price || 0)}
+                  </div>
+                  <div className="text-[10px] md:text-sm text-dusty font-mono whitespace-nowrap">DOG / USD</div>
+                </>
+              )}
+            </div>
+
+            {/* Change + status */}
+            <div className="flex flex-col items-end gap-1 flex-shrink-0">
+              {hasChange && (
+                <div className="flex items-center gap-1">
+                  {change > 0 ? (
+                    <TrendingUp className="w-3 h-3 md:w-4 md:h-4 text-green-400" />
+                  ) : (
+                    <TrendingDown className="w-3 h-3 md:w-4 md:h-4 text-red-400" />
+                  )}
+                  <span className={`text-[10px] md:text-xs font-mono font-semibold ${change > 0 ? 'text-green-400' : 'text-red-400'}`}>
+                    {formatChange(change)}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[9px] md:text-[11px] text-dusty/70 font-mono">
+                  {priceData?.lastUpdate?.toLocaleTimeString()}
+                </span>
+                {priceData?.status === 'success' && (
+                  <div className={`w-1.5 h-1.5 md:w-2 md:h-2 ${isStale ? 'bg-gray-500' : 'bg-green-400'}`}></div>
+                )}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
   };
 
   const dogswapData = prices.find((p) => p.exchange === dogswapExchange.name);
@@ -639,7 +700,7 @@ export function PriceCards() {
         colSpanClass: 'col-span-2',
         horizontal: true,
         logoSrc: '/Bitflow.png',
-        logoClassName: 'h-10 md:h-20 w-auto object-contain flex-shrink-0',
+        logoClassName: 'h-10 md:h-20 lg:h-11 xl:h-20 w-auto object-contain flex-shrink-0', // lg: o cartão tem ~470 px e o logo de 80 px cortava o preço
         priceClassName: 'bg-gradient-to-r from-orange-400 to-orange-600 bg-clip-text text-transparent',
         satsClassName: 'text-[10px] md:text-sm text-dusty',
         positiveChangeClass: 'text-orange-200',
@@ -653,7 +714,7 @@ export function PriceCards() {
         colSpanClass: 'col-span-2',
         horizontal: true,
         logoSrc: '/dogswap_logo.png',
-        logoClassName: 'h-6 md:h-10 w-auto object-contain flex-shrink-0',
+        logoClassName: 'h-6 md:h-10 lg:h-7 xl:h-10 w-auto object-contain flex-shrink-0', // idem
         priceClassName: 'text-snow',
         satsClassName: 'text-[10px] md:text-sm text-dusty',
         positiveChangeClass: 'text-sky-300',
@@ -661,8 +722,10 @@ export function PriceCards() {
         changeOverride: dogswapChange,
       })}
 
-      {/* Exchanges: MEXC, Kraken, Gate.io, Bitget */}
-      {exchanges.map((exchange, index) => renderExchangeCard(exchange, index))}
+      {/* Kraken em destaque (duas colunas), depois MEXC e Gate.io; na fileira de baixo, as quatro DEX da Solana */}
+      {exchanges.map((exchange, index) =>
+        exchange.name === 'Kraken' ? renderFeaturedCard(exchange) : renderExchangeCard(exchange, index)
+      )}
     </div>
   );
 }
