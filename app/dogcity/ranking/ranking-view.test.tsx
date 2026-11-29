@@ -67,3 +67,12 @@ test('texto publico em ingles: sem travessao, sem promessa de premio, sem endere
   assert.ok(html({ status: 'loading' }).includes('Nothing on this page is a promise of a reward'))
   assert.ok(!html({ status: 'ready', data: base() }).includes('b'.repeat(58)) || html({ status: 'ready', data: base() }).includes('/address/bitcoin/'))
 })
+
+test('aba Ambassador: regra e vazio dizem indicação, check-in e missões (contador do programa)', () => {
+  const r = RULES.find((x) => x.lead === 'Ambassador')!
+  assert.equal(r.text, 'Points from the neighbours you invite, your daily check-in and your missions.')
+  assert.equal(EMPTY_TEXT.ambassador, 'No ambassador points yet. Invite neighbours, check in and finish missions to show up here.')
+  const vazio = html({ status: 'ready', data: base({ board: 'ambassador', rows: [], total: 0 }) }, 'ambassador')
+  assert.ok(vazio.includes('Invite neighbours, check in and finish missions'))
+  assert.ok(!vazio.includes('credited for the neighbours'))
+})

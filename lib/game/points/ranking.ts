@@ -6,7 +6,9 @@
 // O ranking soma pontos GANHOS, nunca o saldo. A tabela de origens (kind/source) e a regra do Total, dos herdados e da semana
 // estão no cabeçalho da 050. Cada origem, em uma linha:
 //   earn/checkin -> Total, Login | earn/<venda pesca madeira minerio caca cavalo turno missao tutorial verified> -> Total
-//   referral/referral -> Total, Ambassador | referral/bonus (bônus único do operador, migração 051) -> Total, Ambassador
+//   referral/referral -> Total; Ambassador só o lado DONO (ref ...:owner) | referral/bonus (bônus do operador, 051) -> Total, Ambassador
+//   O quadro Ambassador (migração 053) soma o CONTADOR DO PROGRAMA: dono da indicação + bônus + check-in + primeiros passos e missões
+//   (esses dois últimos até 40 por dia); mercado, herdado e o lado indicado (guest) NÃO contam. Mesmo número que destrava os itens.
 //   migration/save -> Total (só all time) | spend, car, refund -> nunca
 //
 // PRIVACIDADE (decisão de 27/11/2026): o JSON público NUNCA leva o endereço inteiro. `wallet` sai abreviado (o mesmo

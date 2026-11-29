@@ -14,14 +14,14 @@ const w = (c: string) => 'bc1p' + c.repeat(58)
 const [A, B, C, D, E, F] = ['a', 'b', 'c', 'd', 'e', 'f'].map(w)
 const TODAY = '2026-11-27'
 const handles: Record<string, string | null> = { [A]: 'alice', [B]: 'bob', [C]: 'carol', [D]: 'dave', [E]: 'erin', [F]: null }
-const ln = (wallet: string, kind: string, source: string, delta: number, day = TODAY, at = '2026-11-20T10:00:00Z'): RankLine =>
-  ({ wallet, kind, source, delta, day, at })
+const ln = (wallet: string, kind: string, source: string, delta: number, day = TODAY, at = '2026-11-20T10:00:00Z', ref?: string): RankLine =>
+  ({ wallet, kind, source, delta, day, at, ref })
 const base = {
   lines: [
     ln(A, 'earn', 'checkin', 50), ln(A, 'earn', 'pesca', 100), ln(A, 'spend', 'market', -80), ln(A, 'car', 'c02', -12500),
     ln(A, 'migration', 'save', 200, '2026-10-29'), ln(A, 'refund', 'refund', 99),
     ln(B, 'earn', 'checkin', 50, '2026-11-17', '2026-11-10T10:00:00Z'), ln(B, 'earn', 'checkin', 50, '2026-11-26', '2026-11-21T10:00:00Z'),
-    ln(C, 'referral', 'referral', 500, '2026-11-25'), ln(C, 'earn', 'checkin', 50, TODAY, '2026-11-25T00:00:00Z'),
+    ln(C, 'referral', 'referral', 500, '2026-11-25', undefined, 'referral:aa:owner'), ln(C, 'earn', 'checkin', 50, TODAY, '2026-11-25T00:00:00Z'),
     ln(D, 'earn', 'checkin', 150, TODAY, '2026-11-22T00:00:00Z'),
   ],
   legacy: [
@@ -54,10 +54,22 @@ test('herdado que ainda não migrou entra UMA vez; quem migrou não soma a foto 
   assert.ok(!run('login', 'all').rows.some((x) => x.handle === 'erin'))
 })
 
-test('quadros: Login só check-in, Ambassador só indicação, ambos fora do herdado e da migração', () => {
+test('quadros: Login só check-in, Ambassador é o contador do programa, ambos fora do herdado e da migração', () => {
   assert.deepEqual(pts(run('login', 'all')), [['dave', 150, 1], ['bob', 100, 2], ['alice', 50, 3], ['carol', 50, 3]])
-  assert.deepEqual(pts(run('ambassador', 'all')), [['carol', 500, 1]])
-  assert.equal(run('ambassador', 'all').total, 1)
+  // Ambassador (053): dono da indicação 500 + check-in; venda/pesca, herdado e migração ficam fora (alice só tem check-in 50)
+  assert.deepEqual(pts(run('ambassador', 'all')), [['carol', 550, 1], ['dave', 150, 2], ['bob', 100, 3], ['alice', 50, 4]])
+  assert.equal(run('ambassador', 'all').total, 4)
+})
+
+test('Ambassador: lado indicado não conta, bônus conta, primeiros passos e missões até 40 por dia, mercado nunca', () => {
+  const lines = [
+    ln(A, 'referral', 'referral', 250, TODAY, undefined, 'referral:bb:guest'),
+    ln(B, 'referral', 'bonus', 1900, TODAY, undefined, 'bonus:traffic'),
+    ln(C, 'earn', 'tutorial', 25), ln(C, 'earn', 'missao', 100), ln(C, 'earn', 'missao', 100, '2026-11-26'),
+    ln(D, 'earn', 'venda', 480), ln(D, 'migration', 'save', 900, '2026-10-29'),
+  ]
+  const r = memoryRanking({ lines, legacy: [], handles, migrated: [] }, 'ambassador', 'all', 100, null, TODAY)
+  assert.deepEqual(r.rows.map((x) => [x.handle, x.points]), [['bob', 1900], ['carol', 80]]) // carol: 40 em cada dia
 })
 
 test('semana: só os últimos 7 dias de jogo', () => {

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { runReferralJob, type CreditArgs, type CreditStatus, type JobDeps } from './job'
 import { parseFeedPage, parseHolders } from './io'
 import {
-  blockOf, decide, referrerHandleOf, fitsDailyCeiling, isFeedItem, isMature, itemsFor, weeklyRanking, type FeedItem,
+  blockOf, decide, referrerHandleOf, fitsDailyCeiling, isFeedItem, isMature, itemsFor, nextItemFor, OWNER_DC, weeklyRanking, type FeedItem,
 } from './rules'
 
 const NOW = Date.parse('2026-11-20T12:00:00Z')
@@ -82,11 +82,20 @@ describe('teto, itens, ranking, forma', () => {
     assert.equal(fitsDailyCeiling(4001, 1000), false)
     assert.equal(fitsDailyCeiling(0, 5001), false)
   })
-  it('itens por quantidade: 3 quad, 10 jet, 25 m4', () => {
-    assert.deepEqual(itemsFor(2), [])
-    assert.deepEqual(itemsFor(3), ['quad'])
-    assert.deepEqual(itemsFor(10), ['quad', 'jet'])
-    assert.deepEqual(itemsFor(25), ['quad', 'jet', 'm4'])
+  it('itens por marcos de pontos: 2.100 quad, 5.000 jet, 12.500 m4', () => {
+    assert.deepEqual(itemsFor(0), [])
+    assert.deepEqual(itemsFor(2099), [])
+    assert.deepEqual(itemsFor(2100), ['quad'])
+    assert.deepEqual(itemsFor(4999), ['quad'])
+    assert.deepEqual(itemsFor(5000), ['quad', 'jet'])
+    assert.deepEqual(itemsFor(12499), ['quad', 'jet'])
+    assert.deepEqual(itemsFor(12500), ['quad', 'jet', 'm4'])
+    assert.deepEqual(nextItemFor(2099), { item: 'quad', need: 2100 })
+    assert.deepEqual(nextItemFor(2100), { item: 'jet', need: 5000 })
+    assert.deepEqual(nextItemFor(12500), null)
+    // 5 lotes exatos (2.500) passam do marco do quad; 3 lotes (1.500) não
+    assert.deepEqual(itemsFor(5 * OWNER_DC), ['quad'])
+    assert.deepEqual(itemsFor(3 * OWNER_DC), [])
   })
   it('ranking top 3 com prêmios; empate: quem chegou primeiro', () => {
     const rows = [
@@ -96,7 +105,7 @@ describe('teto, itens, ranking, forma', () => {
       { wallet: 'W5', created_at: '2026-11-18T11:02:00Z' },
     ]
     assert.deepEqual(weeklyRanking(rows), [
-      { rank: 1, wallet: 'W2', lots: 3, prizeDc: 5000 }, { rank: 2, wallet: 'W1', lots: 3, prizeDc: 2500 }, { rank: 3, wallet: 'W3', lots: 1, prizeDc: 1000 },
+      { rank: 1, wallet: 'W2', lots: 3, prizeDc: 250 }, { rank: 2, wallet: 'W1', lots: 3, prizeDc: 150 }, { rank: 3, wallet: 'W3', lots: 1, prizeDc: 100 },
     ])
   })
   it('o feed hostil: linha malformada cai fora', () => {
@@ -138,8 +147,9 @@ function fakeWorld(opts: { handles: Set<string>; owners: Map<string, string | nu
     if (!links.has(a.guestWallet) && a.guestWallet !== a.referrerWallet) links.set(a.guestWallet, a.referrerWallet)
     rows.set(key, { status: 'credited', wallet: a.wallet, amount: a.amount })
     if (a.side === 'owner') {
-      const n = [...rows.entries()].filter(([k, r]) => k.endsWith('|owner') && r.wallet === a.wallet && r.status === 'credited').length
-      for (const it of itemsFor(n)) items.add(`${a.wallet}|${it}`)
+      // Ambassador points do lado dono (a 053 soma também bônus e check-in; aqui só a indicação)
+      const pts = [...rows.entries()].filter(([k, r]) => k.endsWith('|owner') && r.wallet === a.wallet && r.status === 'credited').reduce((s, [, r]) => s + r.amount, 0)
+      for (const it of itemsFor(pts)) items.add(`${a.wallet}|${it}`)
     }
     return 'ok'
   }
@@ -215,7 +225,7 @@ describe('o giro do job', () => {
     await runReferralJob(w.deps)
     assert.equal(total(w, OWNER), 5000)
   })
-  it('itens por quantidade de lotes da carteira dona (3 quad, 10 jet)', async () => {
+  it('itens por pontos do lado dono (10 lotes de 500 = 5.000: quad e jet; 2 lotes: nada)', async () => {
     const many = Array.from({ length: 10 }, (_, i) => feed(i + 1, { receive_address: 'bc1p' + String(i).padStart(2, '0').repeat(29) }))
     const w = fakeWorld({ ...base(), handles: new Set([OWNER, ...many.map((m) => m.receive_address)]), feedItems: many.slice(0, 2) })
     await runReferralJob(w.deps)
@@ -280,9 +290,13 @@ describe('o giro do job', () => {
     await runReferralJob(w.deps)
     assert.equal(w.links.get(G1), G2)
   })
-  it('itens e teto contam por endereço de quem indicou, mesmo misturando handle e lote', async () => {
+  it('itens e teto contam por endereço de quem indicou, mesmo misturando handle e lote (5 lotes = 2.500: quad; 3 lotes: nada)', async () => {
     const mk = (i: number) => 'bc1p' + String(i).padStart(2, '0').repeat(29)
-    const many = [0, 1, 2].map((i) => i === 1 ? feed(i + 1, { receive_address: mk(i) }) : feed(i + 1, { referrer_lot: null, referrer_handle: 'alice', receive_address: mk(i) }))
+    const tres = [0, 1, 2].map((i) => i === 1 ? feed(i + 1, { receive_address: mk(i) }) : feed(i + 1, { referrer_lot: null, referrer_handle: 'alice', receive_address: mk(i) }))
+    const w3 = fakeWorld({ ...base(), handleOwners: new Map([['alice', OWNER]]), handles: new Set([OWNER, ...tres.map((m) => m.receive_address)]), feedItems: tres })
+    await runReferralJob(w3.deps)
+    assert.deepEqual([...w3.items], [])
+    const many = [0, 1, 2, 3, 4].map((i) => i === 1 ? feed(i + 1, { receive_address: mk(i) }) : feed(i + 1, { referrer_lot: null, referrer_handle: 'alice', receive_address: mk(i) }))
     const w = fakeWorld({ ...base(), handleOwners: new Map([['alice', OWNER]]), handles: new Set([OWNER, ...many.map((m) => m.receive_address)]), feedItems: many })
     await runReferralJob(w.deps)
     assert.deepEqual([...w.items], [`${OWNER}|quad`])
