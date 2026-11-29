@@ -2,7 +2,8 @@
  * GET /api/cron/licence-btc   (Vercel Cron, a cada 2 minutos)
  *
  * A varredura dos pagamentos em BTC ao endereço Bitcoin do fundo: lê o endereço no
- * mempool.space, grava cada pagamento em dogcity_btc_payments e credita (ou não) à carteira
+ * mempool.space (e, se ele falhar ou demorar, no blockstream.info, que fala a mesma API: 29/11/2026),
+ * grava cada pagamento em dogcity_btc_payments e credita (ou não) à carteira
  * ordinals ligada pela cotação (lib/dog/licence-btc-sweep.ts). Regras de crédito:
  * lib/dog/licence-btc.ts. Falha fechada: sem cotação confiável o pagamento fica em revisão.
  *
@@ -122,7 +123,7 @@ export async function GET(req: NextRequest) {
     const chain = await readChain(nofetch)
     const result = await sweepOnce({ nowMs: Date.now(), chain, store, priceAtBlock: (t) => priceAtTime(nofetch, t) })
     const lots = await lotsPass()
-    return NextResponse.json({ ok: true, tip: chain.tip, seen: chain.payments.length, ...result, lots }, { headers: { 'Cache-Control': 'no-store' } })
+    return NextResponse.json({ ok: true, tip: chain.tip, seen: chain.payments.length, explorer: chain.explorer, ...result, lots }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (err) {
     console.error('[cron/licence-btc] error:', err)
     const lots = await lotsPass()
