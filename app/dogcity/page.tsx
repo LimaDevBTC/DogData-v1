@@ -66,10 +66,11 @@ import { parseMintB, type MintBInfo } from "./landing/mint-state"
 const DESCRIPTION =
   "70,714 lots on real lunar terrain, decided by Bitcoin block 966,670. The mint is open: every lot becomes a deed on Bitcoin, and a building licence builds on it. Find yours."
 
-// O OG da landing v3 (18/10): o melhor quadro de T1, a Terra sobre o domo, com o
-// wordmark (public/landing/v3/og/). ARQUIVO NOVO com nome novo a cada troca: o X e o
+// O OG da landing (29/11/2026): a carta da cidade com o wordmark, na familia do OG do jogo (play.dogcity.space), com a frase do
+// produto (escritura + licenca). Fonte: scripts/marca/og_landing.html no dogcity-mundo (public/landing/v3/og/). Antes: o quadro
+// noturno da Terra sobre o domo (dogcity-earthrise-v2.jpg, 18/10). ARQUIVO NOVO com nome novo a cada troca: o X e o
 // WhatsApp guardam a imagem pela URL. O lib/og.ts segue servindo as outras páginas.
-const OG_V3 = "https://www.dogdata.xyz/landing/v3/og/dogcity-earthrise-v2.jpg"
+const OG_V3 = "https://dogcity.space/landing/v3/og/dogcity-deed-2026.jpg"
 export const metadata: Metadata = {
   title: "DogCity · Every lot becomes a deed on Bitcoin",
   description: DESCRIPTION,
@@ -77,9 +78,9 @@ export const metadata: Metadata = {
     title: "DogCity · Every lot becomes a deed on Bitcoin",
     description: DESCRIPTION,
     type: "website",
-    url: "https://www.dogdata.xyz/dogcity",
+    url: "https://dogcity.space/",
     siteName: "DogCity",
-    images: [{ url: OG_V3, width: 1200, height: 630, alt: "DogCity at night: the Earth over the honeycomb dome" }],
+    images: [{ url: OG_V3, width: 1200, height: 630, alt: "DOG·CITY wordmark beside the DogCity atlas: every lot becomes a deed on Bitcoin" }],
   },
   twitter: {
     card: "summary_large_image",
