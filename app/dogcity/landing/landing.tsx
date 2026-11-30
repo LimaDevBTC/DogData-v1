@@ -96,7 +96,7 @@ export default function DogCityLanding({ initialFund = null, initialMintB = null
     track("licence_deeplink", { origem: from ?? undefined, nivel: tier ?? undefined, janela: tier !== null })
     if (!tier) return
     const t = window.setTimeout(() => {
-      openRef.current({ tier, asset: "dog" })
+      openRef.current({ tier, asset: "dog", from: "deeplink" })
       try { history.replaceState(history.state, "", limparParametrosLicenca(window.location.href)) } catch { /* nada */ }
     }, 600)
     return () => window.clearTimeout(t)

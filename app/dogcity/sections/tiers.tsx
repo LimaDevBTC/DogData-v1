@@ -50,6 +50,7 @@
 import { useEffect, useRef, useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { useDonate } from "@/components/donate/donate-modal"
+import { track } from "@/lib/analytics/client"
 import type { LicenceTier } from "@/lib/dog/licence-btc"
 import { FUND_CLOSE_BLOCK, LICENCES_AT_FUND_CLOSE, TIERS } from "../dogcity-data"
 import {
@@ -529,13 +530,14 @@ function Deed({ t, index, count, sats }: { t: Tier; index: number; count: number
           <div className={`mt-4 ${ACROSS}`}>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                if (t.btcLine) track("licence_cta_click", { where: "landing", tier: t.key })
                 openWallet(
                   t.btcLine
-                    ? { asset: pay, amount, tier: t.key as LicenceTier }
+                    ? { asset: pay, amount, tier: t.key as LicenceTier, from: "tiers" }
                     : { asset: "dog", amount },
                 )
-              }
+              }}
               // min-h-[44px]: these measured 192x40, under the 44px touch floor
               className={`w-full inline-flex justify-center items-center gap-2 px-4 py-2.5 min-h-[44px] font-mono text-[12px] font-bold transition-colors ${
                 t.featured

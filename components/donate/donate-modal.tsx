@@ -15,6 +15,7 @@ import {
   ArrowUpRight, Check, Copy, ExternalLink, Loader2, ShieldAlert, ShieldCheck, Wallet, X,
 } from 'lucide-react'
 import { useWallet } from '@/contexts/WalletContext'
+import { track } from '@/lib/analytics/client'
 import {
   DOG_DIVISIBILITY_FALLBACK, donationSupport, readDogBalance, sendBtcDonation,
   sendDogDonation, type RuneBalance,
@@ -42,7 +43,7 @@ interface DonateContextValue {
    * `car` abre a janela no modo CARRO (DOG MOTORS, ./car-checkout.tsx): o pedido, o valor exato e o estado vêm do
    * servidor (POST /api/dogcity/car-quote, GET /api/dogcity/car-order); `asset`, `amount` e `tier` são ignorados.
    */
-  open: (opts?: { asset?: Asset; amount?: number; tier?: LicenceTier; car?: CarPick }) => void
+  open: (opts?: { asset?: Asset; amount?: number; tier?: LicenceTier; car?: CarPick; from?: string }) => void
   close: () => void
 }
 
@@ -261,7 +262,9 @@ export function DonateProvider({ children }: { children: ReactNode }) {
   // o modo carro (DOG MOTORS): com `car`, a janela da licença nem monta
   const [car, setCar] = useState<CarPick | null>(null)
 
-  const open = useCallback((opts?: { asset?: Asset; amount?: number; tier?: LicenceTier; car?: CarPick }) => {
+  const open = useCallback((opts?: { asset?: Asset; amount?: number; tier?: LicenceTier; car?: CarPick; from?: string }) => {
+    // medição do funil da licença (mesmos nomes do mint); `from` diz de onde a janela abriu
+    if (opts?.tier != null && !opts.car) track('licence_modal_open', { from: opts.from ?? 'other' })
     setCar(opts?.car ?? null)
     setAsset(opts?.asset ?? 'dog')
     setPreset(opts?.amount ?? null)
@@ -281,6 +284,20 @@ export function DonateProvider({ children }: { children: ReactNode }) {
         : <DonateModal isOpen={isOpen} onClose={close} asset={asset} setAsset={setAsset} preset={preset} tier={tier} setTier={setTier} fromLicence={fromLicence} />}
     </DonateContext.Provider>
   )
+}
+
+// Código curto e estável para a medição: nunca o texto da mensagem, que pode trazer endereço ou valor.
+function payErrorCode(msg: unknown): string {
+  const m = String(msg ?? '')
+  if (/no reliable price/i.test(m)) return 'no_price'
+  if (/too many quotes/i.test(m)) return 'rate_limited'
+  if (/already holds/i.test(m)) return 'already_held'
+  if (/malformed/i.test(m)) return 'bad_quote'
+  if (/expired/i.test(m)) return 'quote_expired'
+  if (/address check|does not match the fund/i.test(m)) return 'address_check'
+  if (/reject|denied|cancel|declin/i.test(m)) return 'user_declined'
+  if (/cannot send from inside a site/i.test(m)) return 'wallet_unsupported'
+  return 'other'
 }
 
 // ── janela ─────────────────────────────────────────────────────────────────
@@ -381,8 +398,13 @@ function DonateModal({
           setClockOffset(Date.parse(q.serverTime) - Date.now())
           setNowMs(Date.now())
           setQuoteRaw(q)
+          track('licence_pay_quote', { tier, asset: 'btc' })
         })
-        .catch((e) => { if (alive) setQuoteError(e?.message || 'Could not get a price.') })
+        .catch((e) => {
+          if (!alive) return
+          setQuoteError(e?.message || 'Could not get a price.')
+          track('licence_pay_error', { code: payErrorCode(e?.message), step: 'quote' })
+        })
         .finally(() => { if (alive) setQuoteLoading(false) })
     }, 300)
     return () => { alive = false; clearTimeout(timer) }
@@ -523,15 +545,17 @@ function DonateModal({
         ? await sendDogDonation(walletId, address, value, balance?.divisibility ?? DOG_DIVISIBILITY_FALLBACK)
         : await sendBtcDonation(walletId, address, value)
       setTxid(res.txid)
+      if (tier) track('licence_pay_sent', { tier, asset })
     } catch (e: any) {
       setError(e?.message || 'The transfer did not go through.')
+      if (tier) track('licence_pay_error', { code: payErrorCode(e?.message), step: 'send' })
       // Recusa é resposta, não defeito: só abre o caminho manual quando a
       // carteira disse que não sabe fazer isso.
       if (/cannot send from inside a site/i.test(String(e?.message))) setShowManual(true)
     } finally {
       setSending(false)
     }
-  }, [asset, walletId, address, value, balance, licenceBtc, quote, clockOffset, enderecoOk, tierHeld])
+  }, [asset, walletId, address, value, balance, licenceBtc, quote, clockOffset, enderecoOk, tierHeld, tier])
 
   if (!isOpen || typeof document === 'undefined') return null
 
