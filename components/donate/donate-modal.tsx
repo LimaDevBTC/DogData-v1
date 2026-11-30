@@ -619,7 +619,9 @@ function DonateModal({
             <p className="text-[12px] text-mist leading-relaxed">
               {licenceBtc
                 ? 'Your BTC counts toward your licence once the transaction has 6 confirmations, about an hour. It is credited at the price locked in your quote if the network saw it before the lock ended, and at the price of the confirming block otherwise. Nothing else is needed from you.'
-                : 'The Founders Register reads confirmed blocks, so your plaque appears once the transaction confirms and our scanner sees it. Nothing else is needed from you.'}
+                : tier
+                  ? 'Your $DOG counts toward your licence once the transaction confirms and our scanner sees it. Your house appears on your lot in the city within 2 hours of your licence being confirmed.'
+                  : 'The Founders Register reads confirmed blocks, so your plaque appears once the transaction confirms and our scanner sees it. Nothing else is needed from you.'}
             </p>
             <div className="flex flex-wrap gap-2">
               <Link
