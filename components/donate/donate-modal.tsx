@@ -659,7 +659,7 @@ function DonateModal({
               {licenceBtc
                 ? 'Your BTC counts toward your licence once the transaction has 6 confirmations, about an hour. It is credited at the price locked in your quote if the network saw it before the lock ended, and at the price of the confirming block otherwise. Nothing else is needed from you.'
                 : tier
-                  ? 'Your $DOG counts toward your licence once the transaction confirms and our scanner sees it. Your house appears on your lot in the city within 2 hours of your licence being confirmed.'
+                  ? 'Your $DOG counts toward your licence once the transaction confirms and our scanner sees it. If this wallet holds a lot, your house appears on it in the city within 2 hours of your licence being confirmed.'
                   : 'The Founders Register reads confirmed blocks, so your plaque appears once the transaction confirms and our scanner sees it. Nothing else is needed from you.'}
             </p>
             {tier && heldLots !== null && heldLots >= 2 && (
