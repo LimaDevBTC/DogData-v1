@@ -309,6 +309,8 @@ function DonateModal({
   const [copied, setCopied] = useState(false)
   const [showManual, setShowManual] = useState(false)
   const [verdict, setVerdict] = useState<Verdict | null>(null)
+  // quantos lotes a carteira detém, lido depois do envio de uma licença (null = não sabemos)
+  const [heldLots, setHeldLots] = useState<number | null>(null)
 
   // Modo LICENÇA em BTC: o valor não é digitado, vem de uma cotação que o servidor grava e trava
   // por 15 minutos (a mediana de corretoras). A cotação liga o endereço de pagamento ao endereço
@@ -444,6 +446,19 @@ function DonateModal({
   // carteira ver. Por isso, depois do broadcast, quem diz para onde o dinheiro
   // foi é o servidor, lendo a transação na rede e comparando com a constante
   // que vive no código do servidor. Se não bater, a tela grita.
+  // Carteira com 2+ lotes: o crédito da licença espera a escolha do lote (lib/dog/licence-lot.ts). Só leitura da
+  // rota da escolha, que lê a carteira da sessão assinada; sem sessão (401) ou com falha, a dica simplesmente não aparece.
+  useEffect(() => {
+    setHeldLots(null)
+    if (!txid || !tier) return
+    let alive = true
+    fetch('/api/dogcity/licence-choice', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d && Array.isArray(d.lots)) setHeldLots(d.lots.length) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [txid, tier])
+
   useEffect(() => {
     if (!txid) return
     let alive = true
@@ -621,6 +636,21 @@ function DonateModal({
                 ? 'Your BTC counts toward your licence once the transaction has 6 confirmations, about an hour. It is credited at the price locked in your quote if the network saw it before the lock ended, and at the price of the confirming block otherwise. Nothing else is needed from you.'
                 : 'The Founders Register reads confirmed blocks, so your plaque appears once the transaction confirms and our scanner sees it. Nothing else is needed from you.'}
             </p>
+            {tier && heldLots !== null && heldLots >= 2 && (
+              <div className="border border-lava/40 bg-lava/[0.06] px-3 py-2.5">
+                <p className="font-mono text-[11px] text-lava font-bold">Choose the lot for this licence</p>
+                <p className="text-[12px] text-mist leading-relaxed mt-1">
+                  This wallet holds more than one lot, so the licence waits until you pick which lot it builds on.
+                </p>
+                <Link
+                  href="/profile"
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1.5 mt-2 border border-lava/50 px-4 py-2 min-h-[44px] font-mono text-[10px] uppercase tracking-[0.18em] text-lava hover:bg-lava/[0.16] transition-colors"
+                >
+                  Choose the lot <ArrowUpRight className="w-3 h-3" />
+                </Link>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <Link
                 href={`/tx/bitcoin/${txid}`}
