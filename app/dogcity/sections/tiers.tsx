@@ -51,7 +51,7 @@ import { useEffect, useRef, useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { useDonate } from "@/components/donate/donate-modal"
 import { track } from "@/lib/analytics/client"
-import type { LicenceTier } from "@/lib/dog/licence-btc"
+import { LICENCE_DOG, type LicenceTier } from "@/lib/dog/licence-btc"
 import { FUND_CLOSE_BLOCK, LICENCES_AT_FUND_CLOSE, TIERS } from "../dogcity-data"
 import {
   EASE, HAIR, DrawRule, Reveal, Scramble, SplitLine,
@@ -230,8 +230,10 @@ function LicenceStrip({ n }: { n: LicenceCount | null }) {
 // The sats each licence costs RIGHT NOW, from the same median the quote uses (indicative only:
 // the locked price comes when the wallet window opens). One fetch, refreshed once a minute; if
 // there is no reliable price the line simply stays empty, the card never invents a number.
-function useLicenceSats(): Record<string, number> | null {
+function useLicenceSats(): { sats: Record<string, number> | null; dogUsd: number | null } {
   const [sats, setSats] = useState<Record<string, number> | null>(null)
+  // US$ por 1 $DOG, da mesma resposta; sem ele o cartão não mostra dólar
+  const [dogUsd, setDogUsd] = useState<number | null>(null)
   useEffect(() => {
     let alive = true
     const load = () =>
@@ -239,14 +241,16 @@ function useLicenceSats(): Record<string, number> | null {
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
           const t = j?.tiers
-          if (alive) setSats(t && typeof t === "object" ? t : null)
+          if (!alive) return
+          setSats(t && typeof t === "object" ? t : null)
+          setDogUsd(typeof j?.dogUsd === "number" && Number.isFinite(j.dogUsd) && j.dogUsd > 0 ? j.dogUsd : null)
         })
-        .catch(() => { if (alive) setSats(null) })
+        .catch(() => { if (alive) { setSats(null); setDogUsd(null) } })
     load()
     const id = setInterval(load, 60_000)
     return () => { alive = false; clearInterval(id) }
   }, [])
-  return sats
+  return { sats, dogUsd }
 }
 
 function pad2(n: number): string {
@@ -403,7 +407,15 @@ const SUBGRID = "lg:row-span-6 lg:grid lg:grid-rows-subgrid"
 const WIDE = "sm:max-lg:grid sm:max-lg:grid-cols-2 sm:max-lg:gap-x-6 sm:max-lg:content-start"
 const ACROSS = "sm:max-lg:col-span-2"
 
-function Deed({ t, index, count, sats }: { t: Tier; index: number; count: number; sats: number | null }) {
+// "about US$7": o valor do degrau em $DOG pela cotação ao vivo; sem cotação (ou abaixo de US$1), nada
+function aboutUsd(key: string, dogUsd: number | null): string | null {
+  const dog = (LICENCE_DOG as Record<string, number>)[key]
+  if (!dog || !dogUsd) return null
+  const v = Math.round(dog * dogUsd)
+  return Number.isSafeInteger(v) && v >= 1 ? `about US$${v.toLocaleString("en-US")}` : null
+}
+
+function Deed({ t, index, count, sats, dogUsd }: { t: Tier; index: number; count: number; sats: number | null; dogUsd: number | null }) {
   const { ref, onPointerMove } = useSpotlight<HTMLDivElement>()
   // $DOG or BTC, chosen on the card (licences only); the wallet window opens on that choice
   const [pay, setPay] = useState<"dog" | "btc">("dog")
@@ -486,7 +498,7 @@ function Deed({ t, index, count, sats }: { t: Tier; index: number; count: number
               <div className="min-w-0">
                 <div className="font-display font-bold text-xl" style={{ color: t.color }}>{t.name}</div>
                 <div className="font-mono text-sm text-dc-snow mt-0.5 tabular-nums">
-                  {t.threshold}{t.usd && <span className="text-dc-dusty text-[11px]"> · {t.usd}</span>}
+                  {t.threshold}{(() => { const u = aboutUsd(t.key, dogUsd); return u ? <span className="text-dc-dusty text-[11px]"> · {u}</span> : null })()}
                 </div>
                 {t.btcLine && (
                   <>
@@ -595,7 +607,7 @@ export default function Section({}) {
         {/* lg+: three deeds side by side; each spans the six band rows (`subgrid`), so the bands line up across them */}
         <Stagger className="mt-6 grid gap-4 lg:grid-cols-3 lg:gap-x-4 lg:gap-y-0" delay={0.62} step={0.075}>
           {tiers.map((t, i) => (
-            <Deed key={t.key} t={t} index={i} count={tiers.length} sats={licenceSats?.[t.key] ?? null} />
+            <Deed key={t.key} t={t} index={i} count={tiers.length} sats={licenceSats.sats?.[t.key] ?? null} dogUsd={licenceSats.dogUsd} />
           ))}
         </Stagger>
 
