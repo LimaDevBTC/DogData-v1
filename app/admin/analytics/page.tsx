@@ -30,6 +30,7 @@ import Ads from "./ads"
 import Aquisicao from "./aquisicao"
 import Comportamento from "./comportamento"
 import Conversao from "./conversao"
+import DogcityFunil from "./dogcity-funil"
 import Publico from "./publico"
 import Speed from "./speed"
 import VisaoGeral from "./visao-geral"
@@ -329,7 +330,12 @@ export default function PainelAnalytics() {
         {aba === "comportamento" && (dados.comportamento
           ? <Comportamento data={dados.comportamento} /> : <Indisponivel o="behaviour" />)}
         {aba === "publico"       && (t ? <Publico data={t} />       : <Indisponivel o="audience" />)}
-        {aba === "conversao"     && (dados.funil ? <Conversao data={dados.funil} /> : <Indisponivel o="conversion" />)}
+        {aba === "conversao"     && (
+          <div className="space-y-12 md:space-y-16">
+            {dados.funil ? <Conversao data={dados.funil} /> : <Indisponivel o="conversion" />}
+            <DogcityFunil />
+          </div>
+        )}
         {aba === "velocidade"    && (v ? <Speed data={v} />         : <Indisponivel o="speed" />)}
         {aba === "ads" && (
           ads
