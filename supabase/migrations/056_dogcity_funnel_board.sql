@@ -1,6 +1,6 @@
--- Migration 055: quadro "DogCity funnel" do painel de analytics (por aparelho, 7 e 14 dias).
+-- Migration 056: quadro "DogCity funnel" do painel de analytics (por aparelho, 7 e 14 dias).
 --
--- ⚠️ NAO APLICADA. Escrita pela frente de conversao; quem aplica e o fundador
+-- Aplicada em 01/12/2026 pelo conector, com o ok do fundador (renumerada de 055 para 056: o 055 e do DOG Citizen). Escrita pela frente de conversao; quem aplicaria era o fundador
 -- (painel do Supabase). So LEITURA: cria uma funcao STABLE, nenhuma tabela nova,
 -- nenhuma linha escrita. Enquanto nao for aplicada, a rota
 -- /api/analytics/dogcity-funnel responde "unavailable" e o quadro mostra isso.

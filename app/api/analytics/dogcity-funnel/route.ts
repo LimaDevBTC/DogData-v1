@@ -7,7 +7,7 @@ export const runtime = 'nodejs'
 
 // Quadro "DogCity funnel" do painel: aparelhos distintos por passo, 7 ou 14 dias.
 // A tabela de eventos e grande, entao: (1) so admin; (2) so 7 ou 14 dias; (3) uma funcao do banco que filtra por
-// data e por nome de evento (migracao 055, so leitura); (4) o resultado fica 10 minutos em memoria, por janela,
+// data e por nome de evento (migracao 056, so leitura); (4) o resultado fica 10 minutos em memoria, por janela,
 // e quem chega com o cache quente nao toca o banco; (5) prazo de 12 s, como o /api/analytics/report.
 
 const PRAZO_MS = 12_000

@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // DogCity funnel: aparelhos distintos por passo, 7 ou 14 dias. Lê só
 // /api/analytics/dogcity-funnel (admin, cache de 10 min, uma função de leitura
-// no banco, migração 055). Carrega só quando a aba de conversão está aberta e
+// no banco, migração 056). Carrega só quando a aba de conversão está aberta e
 // NÃO se atualiza sozinho: a tabela de eventos é grande.
 //
 // Cada linha é um passo contado por si; não é um funil estrito (quem chega por
