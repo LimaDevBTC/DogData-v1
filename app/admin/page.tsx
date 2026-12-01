@@ -15,7 +15,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import Link from 'next/link'
-import { Activity, ArrowRight, BarChart3, Coins, Filter, Link2 } from 'lucide-react'
+import { Activity, ArrowRight, BadgeCheck, BarChart3, Coins, Filter, Link2 } from 'lucide-react'
 import { getAdmin } from '@/lib/admin/gate'
 import { Plate } from '@/components/plot/kit'
 import AdminShell from './shell'
@@ -29,6 +29,12 @@ const SALAS = [
     icon: BarChart3,
     nome: 'Analytics',
     linha: 'Traffic, behaviour, audience, conversion, speed and ads.',
+  },
+  {
+    href: '/admin/citizen',
+    icon: BadgeCheck,
+    nome: 'DOG Citizen',
+    linha: 'Missions, eligibility order, reviews, payout batches, node and indexer health.',
   },
   {
     href: null,
