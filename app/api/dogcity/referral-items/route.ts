@@ -1,6 +1,10 @@
 /**
  * GET /api/dogcity/referral-items?address=<endereço>   (pública, sem segredo, cache curto)
  *   -> 200 { address, lotsReferred, items: ["quad" | "jet" | "m4", ...], points, next: { item, need } | null }
+ * GET /api/dogcity/referral-items?handle=<@handle>   (27/11/2026: para o jogo achar o item de uma pessoa sem ligar handle a endereço)
+ *   -> 200 { handle, items: [...] }   SEM o endereço, sem pontos e sem `next` (nada da carteira sai numa rota pública por handle);
+ *      handle sem perfil: items [] (igual a quem não tem item); handle inválido: 400. Os itens são os da carteira do perfil
+ *      (dogcity_profiles). `?address=` segue como era; com os dois, vale o address.
  * Contrato: /dogcity/docs#referrals. Os itens são destravados por AMBASSADOR POINTS (marcos 2.100 quad, 5.000 jet, 12.500 m4,
  * lib/lot-referral/rules.ts) e ficam com a carteira que os conquistou (lot_referral_items, migrações 043 e 053).
  * `points` = o contador do programa (função ambassador_points, migração 053); `next` = o próximo item e o marco em pontos
@@ -11,7 +15,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/supabase'
 import { normalizeAddress } from '@/lib/dog/licence-btc'
-import { AMBASSADOR_ITEM_MARKS, type RefItem } from '@/lib/lot-referral/rules'
+import { AMBASSADOR_ITEM_MARKS, parseItemsHandle, type RefItem } from '@/lib/lot-referral/rules'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -21,7 +25,29 @@ const CACHE = { 'Cache-Control': 'public, s-maxage=20, stale-while-revalidate=20
 const NO_STORE = { 'Cache-Control': 'no-store' }
 const MISSING = ['42P01', '42703', '42883', 'PGRST205', 'PGRST202']
 
+async function byHandle(handleRaw: string | null) {
+  const handle = parseItemsHandle(handleRaw)
+  if (!handle) return NextResponse.json({ error: 'invalid handle' }, { status: 400, headers: NO_STORE })
+  const prof = await supabase.from('dogcity_profiles').select('address').eq('handle', handle).maybeSingle()
+  if (prof.error) {
+    if (MISSING.includes(String(prof.error.code ?? ''))) return NextResponse.json({ handle, items: [] }, { headers: CACHE })
+    return NextResponse.json({ error: 'unavailable' }, { status: 503, headers: NO_STORE })
+  }
+  const wallet = normalizeAddress((prof.data as { address?: string } | null)?.address ?? null)
+  if (!wallet) return NextResponse.json({ handle, items: [] }, { headers: CACHE })
+  const items = await supabase.from('lot_referral_items').select('item').eq('wallet', wallet)
+  if (items.error) {
+    if (MISSING.includes(String(items.error.code ?? ''))) return NextResponse.json({ handle, items: [] }, { headers: CACHE })
+    return NextResponse.json({ error: 'unavailable' }, { status: 503, headers: NO_STORE })
+  }
+  const have = new Set(((items.data ?? []) as Array<{ item: string }>).map((r) => r.item))
+  // a mesma ordem da rota por endereço: quad, jet, m4
+  const ordered: RefItem[] = AMBASSADOR_ITEM_MARKS.filter((t) => have.has(t.item)).map((t) => t.item)
+  return NextResponse.json({ handle, items: ordered }, { headers: CACHE })
+}
+
 export async function GET(req: NextRequest) {
+  if (!req.nextUrl.searchParams.has('address') && req.nextUrl.searchParams.has('handle')) return byHandle(req.nextUrl.searchParams.get('handle'))
   const address = normalizeAddress(req.nextUrl.searchParams.get('address'))
   if (!address) return NextResponse.json({ error: 'invalid Bitcoin address' }, { status: 400, headers: NO_STORE })
   const [items, count, pts] = await Promise.all([
