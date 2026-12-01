@@ -15,6 +15,7 @@ import {
   ArrowUpRight, Check, Copy, ExternalLink, Loader2, ShieldAlert, ShieldCheck, Wallet, X,
 } from 'lucide-react'
 import { useWallet } from '@/contexts/WalletContext'
+import { track } from '@/lib/analytics/client'
 import {
   DOG_DIVISIBILITY_FALLBACK, donationSupport, readDogBalance, sendBtcDonation,
   sendDogDonation, type RuneBalance,
@@ -42,7 +43,7 @@ interface DonateContextValue {
    * `car` abre a janela no modo CARRO (DOG MOTORS, ./car-checkout.tsx): o pedido, o valor exato e o estado vêm do
    * servidor (POST /api/dogcity/car-quote, GET /api/dogcity/car-order); `asset`, `amount` e `tier` são ignorados.
    */
-  open: (opts?: { asset?: Asset; amount?: number; tier?: LicenceTier; car?: CarPick }) => void
+  open: (opts?: { asset?: Asset; amount?: number; tier?: LicenceTier; car?: CarPick; from?: string }) => void
   close: () => void
 }
 
@@ -261,7 +262,9 @@ export function DonateProvider({ children }: { children: ReactNode }) {
   // o modo carro (DOG MOTORS): com `car`, a janela da licença nem monta
   const [car, setCar] = useState<CarPick | null>(null)
 
-  const open = useCallback((opts?: { asset?: Asset; amount?: number; tier?: LicenceTier; car?: CarPick }) => {
+  const open = useCallback((opts?: { asset?: Asset; amount?: number; tier?: LicenceTier; car?: CarPick; from?: string }) => {
+    // medição do funil da licença (mesmos nomes do mint); `from` diz de onde a janela abriu
+    if (opts?.tier != null && !opts.car) track('licence_modal_open', { from: opts.from ?? 'other' })
     setCar(opts?.car ?? null)
     setAsset(opts?.asset ?? 'dog')
     setPreset(opts?.amount ?? null)
@@ -281,6 +284,20 @@ export function DonateProvider({ children }: { children: ReactNode }) {
         : <DonateModal isOpen={isOpen} onClose={close} asset={asset} setAsset={setAsset} preset={preset} tier={tier} setTier={setTier} fromLicence={fromLicence} />}
     </DonateContext.Provider>
   )
+}
+
+// Código curto e estável para a medição: nunca o texto da mensagem, que pode trazer endereço ou valor.
+function payErrorCode(msg: unknown): string {
+  const m = String(msg ?? '')
+  if (/no reliable price/i.test(m)) return 'no_price'
+  if (/too many quotes/i.test(m)) return 'rate_limited'
+  if (/already holds/i.test(m)) return 'already_held'
+  if (/malformed/i.test(m)) return 'bad_quote'
+  if (/expired/i.test(m)) return 'quote_expired'
+  if (/address check|does not match the fund/i.test(m)) return 'address_check'
+  if (/reject|denied|cancel|declin/i.test(m)) return 'user_declined'
+  if (/cannot send from inside a site/i.test(m)) return 'wallet_unsupported'
+  return 'other'
 }
 
 // ── janela ─────────────────────────────────────────────────────────────────
@@ -309,6 +326,8 @@ function DonateModal({
   const [copied, setCopied] = useState(false)
   const [showManual, setShowManual] = useState(false)
   const [verdict, setVerdict] = useState<Verdict | null>(null)
+  // quantos lotes a carteira detém, lido depois do envio de uma licença (null = não sabemos)
+  const [heldLots, setHeldLots] = useState<number | null>(null)
 
   // Modo LICENÇA em BTC: o valor não é digitado, vem de uma cotação que o servidor grava e trava
   // por 15 minutos (a mediana de corretoras). A cotação liga o endereço de pagamento ao endereço
@@ -381,8 +400,13 @@ function DonateModal({
           setClockOffset(Date.parse(q.serverTime) - Date.now())
           setNowMs(Date.now())
           setQuoteRaw(q)
+          track('licence_pay_quote', { tier, asset: 'btc' })
         })
-        .catch((e) => { if (alive) setQuoteError(e?.message || 'Could not get a price.') })
+        .catch((e) => {
+          if (!alive) return
+          setQuoteError(e?.message || 'Could not get a price.')
+          track('licence_pay_error', { code: payErrorCode(e?.message), step: 'quote' })
+        })
         .finally(() => { if (alive) setQuoteLoading(false) })
     }, 300)
     return () => { alive = false; clearTimeout(timer) }
@@ -444,6 +468,19 @@ function DonateModal({
   // carteira ver. Por isso, depois do broadcast, quem diz para onde o dinheiro
   // foi é o servidor, lendo a transação na rede e comparando com a constante
   // que vive no código do servidor. Se não bater, a tela grita.
+  // Carteira com 2+ lotes: o crédito da licença espera a escolha do lote (lib/dog/licence-lot.ts). Só leitura da
+  // rota da escolha, que lê a carteira da sessão assinada; sem sessão (401) ou com falha, a dica simplesmente não aparece.
+  useEffect(() => {
+    setHeldLots(null)
+    if (!txid || !tier) return
+    let alive = true
+    fetch('/api/dogcity/licence-choice', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d && Array.isArray(d.lots)) setHeldLots(d.lots.length) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [txid, tier])
+
   useEffect(() => {
     if (!txid) return
     let alive = true
@@ -523,15 +560,17 @@ function DonateModal({
         ? await sendDogDonation(walletId, address, value, balance?.divisibility ?? DOG_DIVISIBILITY_FALLBACK)
         : await sendBtcDonation(walletId, address, value)
       setTxid(res.txid)
+      if (tier) track('licence_pay_sent', { tier, asset })
     } catch (e: any) {
       setError(e?.message || 'The transfer did not go through.')
+      if (tier) track('licence_pay_error', { code: payErrorCode(e?.message), step: 'send' })
       // Recusa é resposta, não defeito: só abre o caminho manual quando a
       // carteira disse que não sabe fazer isso.
       if (/cannot send from inside a site/i.test(String(e?.message))) setShowManual(true)
     } finally {
       setSending(false)
     }
-  }, [asset, walletId, address, value, balance, licenceBtc, quote, clockOffset, enderecoOk, tierHeld])
+  }, [asset, walletId, address, value, balance, licenceBtc, quote, clockOffset, enderecoOk, tierHeld, tier])
 
   if (!isOpen || typeof document === 'undefined') return null
 
@@ -619,8 +658,25 @@ function DonateModal({
             <p className="text-[12px] text-mist leading-relaxed">
               {licenceBtc
                 ? 'Your BTC counts toward your licence once the transaction has 6 confirmations, about an hour. It is credited at the price locked in your quote if the network saw it before the lock ended, and at the price of the confirming block otherwise. Nothing else is needed from you.'
-                : 'The Founders Register reads confirmed blocks, so your plaque appears once the transaction confirms and our scanner sees it. Nothing else is needed from you.'}
+                : tier
+                  ? 'Your $DOG counts toward your licence once the transaction confirms and our scanner sees it. If this wallet holds a lot, your house appears on it in the city within 2 hours of your licence being confirmed.'
+                  : 'The Founders Register reads confirmed blocks, so your plaque appears once the transaction confirms and our scanner sees it. Nothing else is needed from you.'}
             </p>
+            {tier && heldLots !== null && heldLots >= 2 && (
+              <div className="border border-lava/40 bg-lava/[0.06] px-3 py-2.5">
+                <p className="font-mono text-[11px] text-lava font-bold">Choose the lot for this licence</p>
+                <p className="text-[12px] text-mist leading-relaxed mt-1">
+                  This wallet holds more than one lot, so the licence waits until you pick which lot it builds on.
+                </p>
+                <Link
+                  href="/profile"
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1.5 mt-2 border border-lava/50 px-4 py-2 min-h-[44px] font-mono text-[10px] uppercase tracking-[0.18em] text-lava hover:bg-lava/[0.16] transition-colors"
+                >
+                  Choose the lot <ArrowUpRight className="w-3 h-3" />
+                </Link>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <Link
                 href={`/tx/bitcoin/${txid}`}
