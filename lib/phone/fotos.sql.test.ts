@@ -3,7 +3,7 @@
 // armazém em memória. Sem `PGLITE` os testes de SQL são PULADOS: não valem como aprovados.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { apagarFoto, guardarFoto, lerFoto, limparJpeg, LIMITES_FOTO, listarFotos, type Armazem } from './fotos'
+import { apagarFoto, guardarFoto, lerFoto, lerLugar, limparJpeg, LIMITES_FOTO, listarFotos, type Armazem } from './fotos'
 import { agirMural, feed } from './extra'
 import { agir, inicio, type PhoneDeps } from './service'
 import { abrirBancoLocal } from './sql-local'
@@ -202,5 +202,46 @@ test('foto de perfil (049): troca, aparece no cartao, quem ve o perfil le, bloqu
   assert.equal((await inicio(deps, ANA)).me.photo, null)
   assert.deepEqual(await lerFoto(deps, arm, BIA, a2.photo.id), { ok: false, why: 'not_found' })
   assert.equal(arm.arquivos.size, 1, 'so a foto comum da galeria ficou')
+  await db.fechar()
+})
+
+test('lerLugar: o ponto do mundo do jogo, finito, dentro do teto, com 1 casa; o resto vira sem lugar', () => {
+  assert.deepEqual(lerLugar('1234.56', '-987.04'), { x: 1234.6, z: -987 })
+  assert.deepEqual(lerLugar(10, -20), { x: 10, z: -20 })
+  for (const [x, z] of [[null, null], ['1', null], ['abc', '2'], ['1e3', '2'], ['NaN', '1'], ['60000', '0'], [Infinity, 0], ['', ''], [' ', '1'], ['1.123456', '2']]) {
+    assert.equal(lerLugar(x, z), null, `${String(x)},${String(z)}`)
+  }
+})
+
+test('o lugar da foto (054): grava com a foto, sai na galeria e no feed do post, some com a foto; foto sem lugar fica null', { skip: pular }, async () => {
+  const db = await abrirBancoLocal(PGLITE!)
+  await db.sql(`insert into public.dogcity_profiles (address, handle) values ($1,'ana'),($2,'bia')`, [ANA, BIA])
+  const deps: PhoneDeps = { rpc: db.rpc, segredo: 'teste' }
+  await inicio(deps, ANA)
+  await inicio(deps, BIA)
+  const arm = armazem()
+  const comLugar = await guardarFoto(deps, arm, ANA, jpeg(960, 1280), 'front', { x: 120.5, z: -3400 })
+  const semLugar = await guardarFoto(deps, arm, ANA, jpeg(960, 1280), 'front')
+  assert.ok(comLugar.ok && semLugar.ok)
+  if (!comLugar.ok || !semLugar.ok) return
+  assert.deepEqual(comLugar.photo.place, { x: 120.5, z: -3400 })
+  const lista = await listarFotos(deps, ANA, null)
+  assert.deepEqual(lista.ok ? lista.photos.map((p) => [p.id, p.place]) : [], [[semLugar.photo.id, null], [comLugar.photo.id, { x: 120.5, z: -3400 }]])
+  // o banco recusa o lugar pela metade ou fora do teto, mesmo que alguem chame a funcao direto
+  const idAna = (await inicio(deps, ANA)).me.id
+  await assert.rejects(db.sql(`update public.dogcity_phone_photo set x = 1, z = null where id = $1`, [semLugar.photo.id]))
+  await assert.rejects(db.sql(`update public.dogcity_phone_photo set x = 99999, z = 1 where id = $1`, [semLugar.photo.id]))
+  const meio = (await db.rpc('dogcity_phone_photo_add', { p_me: idAna, p_path: 'x/meio.jpg', p_bytes: 10, p_w: 100, p_h: 100, p_kind: 'front', p_cap_day: 99, p_cap_total: 999, p_x: 5, p_z: null })) as { id: number }
+  assert.deepEqual((await db.sql(`select x, z from public.dogcity_phone_photo where id = $1`, [meio.id]))[0], { x: null, z: null })
+  // o post com a foto leva o lugar; o post so de texto e o da foto sem lugar nao
+  assert.ok((await agirMural(deps, ANA, { action: 'post', text: 'olha aqui', photo: comLugar.photo.id })).ok)
+  await db.sql(`update public.dogcity_phone_post set created_at = now() - interval '1 hour'`)
+  assert.ok((await agirMural(deps, ANA, { action: 'post', text: '', photo: semLugar.photo.id })).ok)
+  const fb = await feed(deps, BIA, { before: null, author: null })
+  assert.deepEqual(fb.ok ? fb.posts.map((x) => [x.photo, x.place]) : [], [[semLugar.photo.id, null], [comLugar.photo.id, { x: 120.5, z: -3400 }]])
+  // a dona apaga a foto da galeria: o post fica, sem a foto e sem o lugar
+  assert.ok((await apagarFoto(deps, arm, ANA, comLugar.photo.id)).ok)
+  const fb2 = await feed(deps, BIA, { before: null, author: null })
+  assert.deepEqual(fb2.ok ? fb2.posts.map((x) => [x.photo, x.place]) : [], [[semLugar.photo.id, null], [null, null]])
   await db.fechar()
 })

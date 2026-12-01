@@ -43,7 +43,10 @@ o arquivo, num bucket **privado** do Supabase Storage, escrito e lido só pelo s
   tamanho (até 600 KB), remove todo metadado (EXIF, XMP, ICC, comentários) e só então grava. Tetos: 60 fotos por dia e 300
   guardadas por conta; uma a cada 2 s.
 - A foto pode ir num post do Social City (a 048 acrescenta `photo` ao post). Enviar por mensagem ainda não existe.
-- Testes: `PGLITE=... npx tsx --test lib/phone/fotos.sql.test.ts` (3, com o da foto de perfil).
+- O lugar da foto (054, 29/11): o jogo manda `&x=&z=` na subida, o ponto do MUNDO DO JOGO em metros (não é localização de
+  pessoa). Valor estranho vira foto sem lugar, nunca recusa. A galeria devolve `place: { x, z } | null` por foto e o feed
+  devolve `place` no post com foto (some junto com a foto). O jogo mostra "Near <lugar>" e abre o Mapa do DOG Phone ali.
+- Testes: `PGLITE=... npx tsx --test lib/phone/fotos.sql.test.ts` (5, com o da foto de perfil e o do lugar).
 
 ## Foto de perfil do Social City (migração 049, 27/11/2026)
 

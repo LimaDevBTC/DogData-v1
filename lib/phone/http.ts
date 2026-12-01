@@ -7,7 +7,7 @@
 //   - mesma origem: `sec-fetch-site: cross-site` é recusado;
 //   - só JSON, com teto em bytes; freio por IP e por conta; nada de cache (dado de uma pessoa).
 import { agirChamada, agirMural, feed, historicoChamadas, sondar } from './extra'
-import { apagarFoto, guardarFoto, lerFoto, LIMITES_FOTO, listarFotos, tirarAvatar, trocarAvatar, type Armazem } from './fotos'
+import { apagarFoto, guardarFoto, lerFoto, lerLugar, LIMITES_FOTO, listarFotos, tirarAvatar, trocarAvatar, type Armazem } from './fotos'
 import { agir, buscar, contar, enviar, historico, inicio, ler, SemTabela, type PhoneDeps } from './service'
 
 export type CorpoLido = { ok: true; valor: unknown } | { ok: false; status: 400 | 413 }
@@ -234,7 +234,7 @@ export function getPhotos(req: Request, porta: PortaHttp, deps: PhoneDeps): Prom
   })
 }
 
-/** POST /api/dogcity/phone/photos : image/jpeg no corpo (?kind=front|selfie) guarda; JSON { action: delete, id } apaga */
+/** POST /api/dogcity/phone/photos : image/jpeg no corpo (?kind=front|selfie&x=&z=) guarda; JSON { action: delete, id } apaga */
 export function postPhotos(req: Request, porta: PortaHttp, deps: PhoneDeps, arm: Armazem | null): Promise<Response> {
   return protegido(async () => {
     const conta = await entrada(req, porta, 'fotos')
@@ -252,8 +252,10 @@ export function postPhotos(req: Request, porta: PortaHttp, deps: PhoneDeps, arm:
     const bytes = await lerBytes(req, LIMITES_FOTO.bytes)
     if (!bytes) return recusa('too_big')
     // 'avatar' so' nasce em POST /avatar: por aqui viraria foto escondida da galeria, sem como apagar, e gastaria o teto
-    const tipo = new URL(req.url).searchParams.get('kind')
-    const r = await guardarFoto(deps, arm, conta, bytes, tipo === 'selfie' ? 'selfie' : 'front')
+    const q = new URL(req.url).searchParams
+    const tipo = q.get('kind')
+    // o lugar da foto (054): o ponto do mundo do jogo; valor estranho vira foto sem lugar, nunca recusa
+    const r = await guardarFoto(deps, arm, conta, bytes, tipo === 'selfie' ? 'selfie' : 'front', lerLugar(q.get('x'), q.get('z')))
     return r.ok ? json(r) : recusa(r.why)
   })
 }

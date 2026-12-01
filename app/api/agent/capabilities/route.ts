@@ -77,15 +77,15 @@ export async function GET() {
         endpoints: ["/api/forensic/profiles", "/api/forensic/summary"]
       },
       pricing: {
-        description: "Multi-exchange DOG pricing from 10 sources: 4 CEXes, 2 BTC-layer DEXes, and 4 Solana DEXes",
-        exchanges: ["kraken", "gateio", "mexc", "bitget", "bitflow", "dogswap", "orca", "raydium", "meteora", "jupiter"],
-        cex: ["kraken", "gateio", "mexc", "bitget"],
+        description: "Multi-exchange DOG pricing from 9 sources: 3 CEXes, 2 BTC-layer DEXes, and 4 Solana DEXes",
+        exchanges: ["kraken", "gateio", "mexc", "bitflow", "dogswap", "orca", "raydium", "meteora", "jupiter"],
+        cex: ["kraken", "gateio", "mexc"],
         btc_l2_dex: ["bitflow", "dogswap"],
         solana_dex: ["orca", "raydium", "meteora", "jupiter"],
         update_frequency: "30s",
         endpoints: [
           "/api/price/kraken", "/api/price/gateio", "/api/price/mexc",
-          "/api/price/bitget", "/api/price/bitflow", "/api/price/dogswap",
+          "/api/price/bitflow", "/api/price/dogswap",
           "/api/price/orca", "/api/price/raydium", "/api/price/meteora", "/api/price/jupiter"
         ]
       },

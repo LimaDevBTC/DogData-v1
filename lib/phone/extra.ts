@@ -1,6 +1,7 @@
 // DOG Phone: Ligações e Mural (migração 047). O mesmo desenho de service.ts: o endereço vem SEMPRE da sessão, a conta interna
 // é resolvida aqui e as regras (amizade, bloqueio, silêncio, não perturbe, ocupado, autoria) moram nas funções SQL.
 import { chaveCutucada, lerId, lerIdMensagem, lerMotivo, lerTexto } from './rules'
+import { lerLugar, type Lugar } from './fotos'
 import { cartao, contaDe, type Cartao, type Falha, type PhoneDeps } from './service'
 
 export const LIMITES_EXTRA = {
@@ -157,6 +158,13 @@ export interface Post {
   replyTo: number | null
   /** a foto do post (id para /api/dogcity/phone/photos/<id>), ou null */
   photo: number | null
+  /** onde a foto do post foi tirada, no mundo do jogo (054), ou null */
+  place: Lugar | null
+}
+
+const lerLugarDoBanco = (v: unknown): Lugar | null => {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+  return o ? lerLugar(o.x, o.z) : null
 }
 
 function post(v: unknown): Post | null {
@@ -164,7 +172,7 @@ function post(v: unknown): Post | null {
   const id = lerIdMensagem(o?.id)
   const author = cartao(o?.author)
   if (!o || !id || !author || typeof o.text !== 'string') return null
-  return { id, text: o.text, at: String(o.at ?? ''), mine: o.mine === true, author, likes: Math.max(0, Number(o.likes) || 0), liked: o.liked === true, replies: Math.max(0, Number(o.replies) || 0), replyTo: lerIdMensagem(o.reply_to), photo: lerIdMensagem(o.photo) }
+  return { id, text: o.text, at: String(o.at ?? ''), mine: o.mine === true, author, likes: Math.max(0, Number(o.likes) || 0), liked: o.liked === true, replies: Math.max(0, Number(o.replies) || 0), replyTo: lerIdMensagem(o.reply_to), photo: lerIdMensagem(o.photo), place: lerLugarDoBanco(o.place) }
 }
 
 /** GET /api/dogcity/phone/wall?before=&author=&thread= (thread = um post e as respostas a ele) */

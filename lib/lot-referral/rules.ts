@@ -2,7 +2,7 @@
 // INDICAÇÃO POR EMBAIXADOR (17/11/2026, unificada por @handle em 18/11): as regras PURAS (sem rede, sem banco). Contrato público: /dogcity/docs#referrals.
 // Decisão do fundador: o código é o @handle da PESSOA (o lote continua aceito como atalho e credita o dono ATUAL do lote).
 // 500 DC por lote indicado a quem indicou; 250 DC ao indicado no primeiro mint; dobro para os dois na mesma quadra; crédito 144 blocos depois do `indexed`; nunca o próprio lote nem a própria carteira; um nível
-// só; teto de 5.000 DC por dia por carteira (acima: revisão manual); itens por quantidade de lotes indicados.
+// só; teto de 5.000 DC por dia por carteira (acima: revisão manual); itens destravados por AMBASSADOR POINTS (marcos abaixo), não por lotes.
 // A idempotência e o teto TAMBÉM moram no banco (043); aqui está a conta que o job faz antes e que os testes cobrem.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -16,11 +16,17 @@ export const MATURITY_BLOCKS = 144
 export const MATURITY_FALLBACK_MS = 26 * 3_600_000
 export const DAILY_CEILING_DC = 5000
 
-export const ITEM_TIERS: ReadonlyArray<{ item: 'quad' | 'jet' | 'm4'; lots: number }> = Object.freeze([
-  { item: 'quad', lots: 3 },
-  { item: 'jet', lots: 10 },
-  { item: 'm4', lots: 25 },
+/**
+ * Os marcos dos itens Ambassador Edition, em Ambassador points (decisão do fundador de 29/11/2026). Um lugar só: trocar aqui E na
+ * migration 053 (ambassador_items_sync). O quad pode ir a 2.500 (5 lotes exatos) se o fundador decidir. Ponto não é gasto.
+ */
+export const AMBASSADOR_ITEM_MARKS: ReadonlyArray<{ item: 'quad' | 'jet' | 'm4'; points: number }> = Object.freeze([
+  { item: 'quad', points: 2100 },
+  { item: 'jet', points: 5000 },
+  { item: 'm4', points: 12500 },
 ])
+/** o teto diário de primeiros passos e missões dentro do contador (igual ao da migration 053) */
+export const AMBASSADOR_GAME_DAILY_CAP = 40
 export type RefItem = 'quad' | 'jet' | 'm4'
 
 /**
@@ -128,13 +134,20 @@ export function fitsDailyCeiling(alreadyToday: number, amount: number, ceiling =
   return alreadyToday + amount <= ceiling
 }
 
-/** os itens a que uma contagem de lotes indicados dá direito */
-export function itemsFor(lotsReferred: number): RefItem[] {
-  return ITEM_TIERS.filter((t) => lotsReferred >= t.lots).map((t) => t.item)
+/** os itens a que uma contagem de Ambassador points dá direito */
+export function itemsFor(points: number): RefItem[] {
+  return AMBASSADOR_ITEM_MARKS.filter((t) => points >= t.points).map((t) => t.item)
 }
 
+/** o próximo item ainda não destravado e quantos pontos faltam até o marco (need = o marco em pontos); null = todos destravados */
+export function nextItemFor(points: number): { item: RefItem; need: number } | null {
+  const t = AMBASSADOR_ITEM_MARKS.find((m) => points < m.points)
+  return t ? { item: t.item, need: t.points } : null
+}
+
+/** PROVISÓRIO (fundador, 29/11/2026, aguardando o ok final): os prêmios do Weekly top three, pagos pelo operador como bônus. */
 /** o ranking semanal: quem teve mais lotes indicados creditados na janela; empate: quem chegou ao número primeiro */
-export const WEEKLY_PRIZES: readonly number[] = Object.freeze([5000, 2500, 1000])
+export const WEEKLY_PRIZES: readonly number[] = Object.freeze([250, 150, 100])
 export interface RankRow { wallet: string; created_at: string }
 export function weeklyRanking(rows: readonly RankRow[]): Array<{ rank: number; wallet: string; lots: number; prizeDc: number }> {
   const by = new Map<string, { n: number; last: number }>()

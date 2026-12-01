@@ -1376,9 +1376,10 @@ export default function DogCityDocsPage() {
 
               <Sub>How a lot is priced</Sub>
               <P className="mt-3">
-                Every lot has its own price, set by two things printed on its deed: its tier and its
-                area. A higher tier pays more, and a bigger lot
-                pays more, though not in the same proportion as its area.
+                Every lot has its own price, set by two things printed on its deed: its location and its
+                area. The location class is the tier the lot got at block 966,670, when the city was laid
+                out: a better class pays more, and a bigger lot pays more, though not in the same
+                proportion as its area.
               </P>
               <p className={`mt-4 border ${HAIR} px-4 py-3 font-mono text-[12px] md:text-[13px] text-snow max-w-3xl leading-relaxed`}>
                 price (US$) = 10 × 1.2<sup>(6 − tier)</sup> × √(area ÷ 1,041 m²), rounded to the dollar, never below US$2
@@ -1757,8 +1758,8 @@ export default function DogCityDocsPage() {
               <Table
                 head={["Source", "What it pays"]}
                 rows={[
-                  ["Daily check-in", "10 DC Points a day, plus 50 on the 7th day of a streak."],
-                  ["First steps", "25 DC Points, once, when you finish the guided first steps."],
+                  ["Daily check-in", "10 DC Points a day, plus 50 on the 7th day of a streak. It counts as Ambassador points too."],
+                  ["First steps", "25 DC Points, once, when you finish the guided first steps. They count as Ambassador points too."],
                   ["Selling to the market", "What you hunt, catch or gather, at the price of the day."],
                   ["More activities", "Farm shifts, wood, ore, horses and missions pay as they open in the game."],
                 ]}
@@ -2057,25 +2058,28 @@ export default function DogCityDocsPage() {
                   { lead: "500 DC Points", text: "for each lot minted through your link." },
                   { lead: "250 DC Points", text: "for the person you invited, on their first mint." },
                   { lead: "Double in your block.", text: "If the lot they mint is in the same block as one of the lots you hold, you both earn twice as much. With a lot-ID link, it is the block of that lot." },
-                  { lead: "Weekly top three.", text: "The three ambassadors with the most lots minted through their links in the week earn 5,000, 2,500 and 1,000 DC Points." },
+                  { lead: "Daily check-in and missions", text: "They count as Ambassador points too, up to 40 a day for first steps and missions." },
+                  { lead: "Weekly top three.", text: "Every week the top three on the Ambassador board earn 250, 150 and 100 DC Points." },
                 ]}
               />
 
               <Sub>Ambassador Edition items</Sub>
               <P className="mt-3">
-                In-game items, unlocked by the lots minted through your link:
+                In-game items, unlocked by your Ambassador points. Unlocking never spends them.
               </P>
               <BulletList
                 items={[
-                  { lead: "3 lots:", text: "the DOG Trail Quad, an all-terrain quad." },
-                  { lead: "10 lots:", text: "the DOG Jet, a jet ski for the city's waters." },
-                  { lead: "25 lots:", text: "the DOG M4 Carbine, a rifle for the hunt." },
+                  { lead: "2,100 points:", text: "the DOG Trail Quad, an all-terrain quad." },
+                  { lead: "5,000 points:", text: "the DOG Jet, a jet ski for the city's waters." },
+                  { lead: "12,500 points:", text: "the DOG M4 Carbine, a rifle for the hunt." },
                 ]}
               />
 
               <Sub>Rules</Sub>
               <BulletList
                 items={[
+                  { lead: "What counts.", text: "Points from lots minted through your link, your daily check-in, your missions and the first steps. Market sales do not count." },
+                  { lead: "Unlocked automatically.", text: "Items are unlocked within minutes of reaching the points." },
                   { lead: "The referral counts at the order.", text: "It is recorded when the invited person places the mint order. Once the deed is inscribed, its DC Points are credited one day (144 blocks) later." },
                   { lead: "Never yourself.", text: "Your own lot and your own wallet never count as referrals, whether the order pays from or delivers to your wallet." },
                   { lead: "One level.", text: "You earn from the people you invite, not from the people they invite." },

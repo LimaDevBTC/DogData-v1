@@ -63,7 +63,6 @@ All endpoints return JSON. Use header `Accept: application/json`.
 |----------|-------------|
 | `GET /api/markets` | Tickers, volume, market cap (20+ exchanges) |
 | `GET /api/price/kraken` | Kraken price |
-| `GET /api/price/bitget` | Bitget price |
 | `GET /api/price/mexc` | MEXC price |
 | `GET /api/price/gateio` | Gate.io price |
 | `GET /api/price/bitflow` | Bitflow DEX price |
