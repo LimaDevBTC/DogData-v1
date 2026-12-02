@@ -70,23 +70,28 @@ const DESCRIPTION =
 // produto (escritura + licenca). Fonte: scripts/marca/og_landing.html no dogcity-mundo (public/landing/v3/og/). Antes: o quadro
 // noturno da Terra sobre o domo (dogcity-earthrise-v2.jpg, 18/10). ARQUIVO NOVO com nome novo a cada troca: o X e o
 // WhatsApp guardam a imagem pela URL. O lib/og.ts segue servindo as outras páginas.
-const OG_V3 = "https://dogcity.space/landing/v3/og/dogcity-deed-2026.jpg"
+// 02/12/2026 (Vava): "A Fair Bitcoin World". O wordmark centrado sobre os lotes da cidade vistos como luzes de noite, em
+// perspectiva (lotes_resumo.bin + grafo_vias.json do jogo). Centrado porque o WhatsApp corta a imagem em quadrado e o X poe o
+// titulo por cima do canto de baixo a esquerda. Fonte: scripts/marca/og_fair.html + og_cidade_luzes.py no dogcity-mundo.
+// Antes: dogcity-deed-2026.jpg (a carta, 29/11).
+const OG_V3 = "https://dogcity.space/landing/v3/og/dogcity-fair-bitcoin-world.jpg"
+const TITULO = "DOG CITY · A Fair Bitcoin World"
 export const metadata: Metadata = {
-  title: "DogCity · Every lot becomes a deed on Bitcoin",
+  title: TITULO,
   description: DESCRIPTION,
   openGraph: {
-    title: "DogCity · Every lot becomes a deed on Bitcoin",
+    title: TITULO,
     description: DESCRIPTION,
     type: "website",
     url: "https://dogcity.space/",
-    siteName: "DogCity",
-    images: [{ url: OG_V3, width: 1200, height: 630, alt: "DOG·CITY wordmark beside the DogCity atlas: every lot becomes a deed on Bitcoin" }],
+    siteName: "DOG CITY",
+    images: [{ url: OG_V3, width: 1200, height: 630, type: "image/jpeg", alt: "DOG·CITY wordmark over the city's lots seen as night lights on the Moon: A Fair Bitcoin World" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "DogCity · Every lot becomes a deed on Bitcoin",
+    title: TITULO,
     description: DESCRIPTION,
-    images: [OG_V3],
+    images: [{ url: OG_V3, alt: "DOG·CITY wordmark over the city's lots seen as night lights on the Moon: A Fair Bitcoin World" }],
   },
 }
 
