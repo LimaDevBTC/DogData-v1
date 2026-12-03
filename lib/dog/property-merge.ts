@@ -24,8 +24,11 @@ import { agruparPropriedades, type AreaDe, type Vizinhanca } from './lot-propert
 
 export const FREIO_DIAS = 21
 export const FREIO_MS = FREIO_DIAS * 24 * 60 * 60 * 1000
-/** uma seleção maior que isto não é uma casa: é um bairro */
-export const MAX_LOTES = 12
+/**
+ * uma seleção maior que isto não é uma casa: é um bairro. 03/12/2026: 40 (era 12), o quarteirão inteiro de lotes pequenos (S04-Q18-B1919,
+ * 40 lotes, ~8.500 m2; o fundador: "40, vamos testar"). O CHECK do banco é a migração 058; o jogo tem o mesmo teto (MAX_LOTES_PROPRIEDADE)
+ */
+export const MAX_LOTES = 40
 
 export type PropertyState = 'active' | 'dissolved' | 'dissolved_forced'
 
