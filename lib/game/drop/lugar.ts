@@ -6,8 +6,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { createHmac } from 'node:crypto'
 import PONTOS from './pontos.json'
+import { slotAnterior } from './relogio'
 
-export interface Ponto { x: number; z: number }
+/** `perto`: o id da casa ou do prédio em frente ao qual a caixa cai (só informativo; a API segue devolvendo x e z) */
+export interface Ponto { x: number; z: number; perto?: string }
 
 /** a lista fixa de pontos candidatos (só x e z; o jogo põe a altura pelo terreno) */
 export const PONTOS_CANDIDATOS: readonly Ponto[] = PONTOS as Ponto[]
@@ -27,8 +29,25 @@ export function indiceDoSlot(segredo: string, slot: string, n: number): number {
   return mac.readUIntBE(0, 6) % n
 }
 
-/** o ponto do slot; null sem segredo válido ou sem candidatos */
+const mesmoLugar = (a: Ponto, b: Ponto) => a.x === b.x && a.z === b.z
+
+/** quantos slots para trás a regra "não repete o anterior" olha para saber o ponto de verdade do anterior */
+const PROFUNDIDADE = 12
+
+function sorteio(slot: string, segredo: string, pontos: readonly Ponto[], fundo: number): Ponto {
+  const i = indiceDoSlot(segredo, slot, pontos.length)
+  const p = pontos[i]
+  const ant = fundo > 0 && pontos.length > 1 ? slotAnterior(slot) : null
+  if (ant === null) return p
+  return mesmoLugar(p, sorteio(ant, segredo, pontos, fundo - 1)) ? pontos[(i + 1) % pontos.length] : p
+}
+
+/**
+ * O ponto do slot; null sem segredo válido ou sem candidatos. A caixa nunca cai no mesmo ponto (a mesma casa) em dois
+ * slots seguidos: se o sorteio do slot repete o do slot ANTERIOR (a regra do relógio de ET), vale o próximo índice
+ * (i + 1 módulo n). O anterior é resolvido pela mesma regra, uns poucos slots para trás (determinístico).
+ */
 export function pontoDoSlot(slot: string, segredo: string | null, pontos: readonly Ponto[] = PONTOS_CANDIDATOS): Ponto | null {
   if (!segredo || segredo.length < SEGREDO_MIN || pontos.length === 0) return null
-  return pontos[indiceDoSlot(segredo, slot, pontos.length)]
+  return sorteio(slot, segredo, pontos, PROFUNDIDADE)
 }
