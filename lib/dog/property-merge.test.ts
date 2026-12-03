@@ -10,7 +10,7 @@ import type { LicenceTier } from './licence-btc'
 import type { MintHolder } from './licence-lot'
 import { vizinhancaDaGeometria, type LoteGeo } from './lot-property'
 import {
-  FREIO_DIAS, FREIO_MS, REGUA_DO_LAZER, areaDaPropriedade, casaPelaArea, lazerPelaArea, publica, freioDoLote, opcoesDeConsolidacao, quebradas, tierDaPropriedade, validarConsolidacao,
+  FREIO_DIAS, FREIO_MS, MAX_LOTES, REGUA_DO_LAZER, areaDaPropriedade, casaPelaArea, lazerPelaArea, publica, freioDoLote, opcoesDeConsolidacao, quebradas, tierDaPropriedade, validarConsolidacao,
   validarDesfazer, type PropertyRecord,
 } from './property-merge'
 import { consolidar, desfazer, propriedadesPublicas, vistaDaCarteira, type PropertyDeps, type PropertyStore } from './property-merge-service'
@@ -232,4 +232,15 @@ test('a prévia pela área: o arquivo de áreas, a área da propriedade e o laze
     assert.equal(p.areaM2, 8000)
     assert.deepEqual(p.amenities, ['piscina', 'basquete', 'tenis', 'hospedes', 'futebol'])
   }
+})
+
+test('03/12: a seleção vai até 40 lotes (o quarteirão inteiro); 41 é too_many antes de qualquer outra conta', () => {
+  assert.equal(MAX_LOTES, 40)
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `S04-Q18-B1919-L${String(i + 1).padStart(3, '0')}`)
+  const base = { held: ids(41), tiers: tiers({}), vizinho: VIZ, registros: [], agoraMs: T0 }
+  assert.deepEqual(validarConsolidacao({ ...base, lots: ids(41) }), { ok: false, why: 'too_many' })
+  // com 40 a contagem passa: o que barra é a regra seguinte (estes lotes não são vizinhos no arquivo de teste), nunca too_many
+  const p40 = validarConsolidacao({ ...base, lots: ids(40) })
+  assert.equal(p40.ok, false)
+  assert.notEqual(!p40.ok && p40.why, 'too_many')
 })
