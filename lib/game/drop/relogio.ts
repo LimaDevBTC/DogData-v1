@@ -1,50 +1,39 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// O RELÓGIO DOS DROPS: o céu de Miami, o mesmo do jogo.
-// `solDeMiami` e `horaReal` são CÓPIA FIEL de dogcity-mundo/src/mundo/diretor.ts (o único desvio: THREE.MathUtils.clamp
-// virou Math.min/Math.max). Se uma mudar, a outra muda junto: o teste (relogio.test.ts) confere contra valores fixos.
-// Em cima delas, a linha do tempo de um drop (FRENTE_DROPS_0312.md): dois por dia, ao meio-dia e à meia-noite do jogo.
+// O RELÓGIO DOS DROPS: dois por dia, às 12:00 e às 00:00 EM PONTO no horário do Leste dos EUA (America/New_York, ET, com
+// horário de verão). Decisão do fundador de 03/12/2026: sai o céu de Miami (meio-dia e meia-noite solares), entra o
+// relógio de parede de Nova York. O slot `AAAA-MM-DD-noon|midnight` leva a DATA DE ET do 12:00 ou do 00:00.
+// Linha do tempo de um drop: FRENTE_DROPS_0312.md.
 // ═══════════════════════════════════════════════════════════════════════════
 
-// ── cópia de dogcity-mundo/src/mundo/diretor.ts ────────────────────────────
-
-/** Miami (graus; longitude leste positiva) */
-const LATITUDE_MIAMI = 25.7617
-const LONGITUDE_MIAMI = -80.1918
 const DIA_MS = 86400000
-/** dia juliano do instante 0 do Unix e da época J2000 */
-const JD_UNIX = 2440587.5
-const J2000 = 2451545
-const RAD = Math.PI / 180
+const HORA_MS = 3_600_000
 
-/**
- * Nascer e pôr do sol em Miami (ms UTC) no dia k (dias desde J2000, contados pela passagem meridiana local).
- * Equação do nascer do sol da NOAA. Erro de ~1 minuto, invisível no jogo.
- */
-export function solDeMiami(k: number): { nascer: number; por: number } {
-  const j = k - LONGITUDE_MIAMI / 360
-  const m = (357.5291 + 0.98560028 * j) % 360
-  const c = 1.9148 * Math.sin(m * RAD) + 0.02 * Math.sin(2 * m * RAD) + 0.0003 * Math.sin(3 * m * RAD)
-  const lambda = (m + c + 180 + 102.9372) % 360
-  const transito = J2000 + j + 0.0053 * Math.sin(m * RAD) - 0.0069 * Math.sin(2 * lambda * RAD)
-  const sinDecl = Math.sin(lambda * RAD) * Math.sin(23.4397 * RAD)
-  const cosDecl = Math.sqrt(1 - sinDecl * sinDecl)
-  const fi = LATITUDE_MIAMI * RAD
-  const cosOmega = (Math.sin(-0.833 * RAD) - Math.sin(fi) * sinDecl) / (Math.cos(fi) * cosDecl)
-  const omega = Math.acos(Math.min(1, Math.max(-1, cosOmega))) / RAD
-  const ms = (jd: number) => (jd - JD_UNIX) * DIA_MS
-  return { nascer: ms(transito - omega / 360), por: ms(transito + omega / 360) }
+const FORMATO_ET = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+})
+
+/** o relógio de parede de ET num instante: [ano, mês, dia, hora, minuto, segundo] */
+function paredeET(ms: number): [number, number, number, number, number, number] {
+  const o: Record<string, number> = {}
+  for (const p of FORMATO_ET.formatToParts(new Date(ms))) if (p.type !== 'literal') o[p.type] = Number(p.value)
+  return [o.year, o.month, o.day, o.hour, o.minute, o.second]
 }
 
 /**
- * Hora do jogo (0..24) pelo céu de Miami: do nascer (6) ao pôr (18) do sol o dia corre em linha reta, e a noite
- * também (18 -> 6, meia-noite no meio dela).
+ * O instante UTC (ms) em que o relógio de ET marca `hora`:00:00 do dia y-m-d, ou NaN se a data não existe.
+ * ET é UTC-5 (inverno) ou UTC-4 (verão); a troca é às 02:00, então 00:00 e 12:00 nunca caem num horário repetido ou
+ * inexistente: de dois candidatos, só um volta a marcar a hora pedida.
  */
-export function horaReal(ms = Date.now()): number {
-  const k = Math.round(ms / DIA_MS + JD_UNIX - J2000 + LONGITUDE_MIAMI / 360)
-  const hoje = solDeMiami(k)
-  if (ms >= hoje.nascer && ms <= hoje.por) return 6 + (12 * (ms - hoje.nascer)) / (hoje.por - hoje.nascer)
-  const [poente, nascente] = ms < hoje.nascer ? [solDeMiami(k - 1).por, hoje.nascer] : [hoje.por, solDeMiami(k + 1).nascer]
-  return (18 + (12 * (ms - poente)) / (nascente - poente)) % 24
+function paredeEmUtc(y: number, m: number, d: number, hora: number): number {
+  const base = Date.UTC(y, m - 1, d, hora)
+  const x = new Date(base)
+  if (x.getUTCFullYear() !== y || x.getUTCMonth() !== m - 1 || x.getUTCDate() !== d) return NaN
+  for (const off of [4, 5]) {
+    const t = base + off * HORA_MS
+    const [ay, am, ad, ah, ai, as] = paredeET(t)
+    if (ay === y && am === m && ad === d && ah === hora && ai === 0 && as === 0) return t
+  }
+  return NaN
 }
 
 // ── a linha do tempo de um drop ────────────────────────────────────────────
@@ -66,38 +55,25 @@ export interface Janela {
 
 const SLOT_RE = /^(\d{4})-(\d{2})-(\d{2})-(noon|midnight)$/
 
-/** o início (ms) do dia UTC `AAAA-MM-DD`; NaN se a data não existe (2026-02-30 não passa) */
-function inicioDoDia(y: number, m: number, d: number): number {
-  const t = Date.UTC(y, m - 1, d)
-  const x = new Date(t)
-  return x.getUTCFullYear() === y && x.getUTCMonth() === m - 1 && x.getUTCDate() === d ? t : NaN
-}
-
-/** o primeiro instante de [lo, hi] em que f passa a ser >= alvo (f crescente no intervalo), ao milissegundo */
-function buscaBinaria(f: (ms: number) => number, alvo: number, lo: number, hi: number): number {
-  let a = lo
-  let b = hi
-  while (b - a > 1) {
-    const mid = Math.floor((a + b) / 2)
-    if (f(mid) >= alvo) b = mid
-    else a = mid
-  }
-  return b
-}
-
 /**
- * O instante (ms) em que o jogo passa pelo meio-dia (horaReal = 12) ou pela meia-noite (horaReal = 0) dentro do dia UTC
- * do slot, ou null se o slot não tem a forma `AAAA-MM-DD-noon|midnight`. O meio-dia cai por volta das 17h UTC e a
- * meia-noite por volta das 05h UTC; nas duas janelas de busca horaReal é monotônica (a meia-noite pelo deslocado
- * (hora + 12) % 24, que passa por 12 sem o salto de 24 para 0).
+ * O instante (ms) do drop do slot: 12:00 (noon) ou 00:00 (midnight) em ponto, horário de ET, do dia `AAAA-MM-DD` do
+ * slot; null se o slot não tem a forma `AAAA-MM-DD-noon|midnight` ou a data não existe (2026-02-30 não passa).
+ * 12:00 ET = 17:00 UTC no inverno e 16:00 UTC no verão; 00:00 ET = 05:00 / 04:00 UTC.
  */
 export function dropAtDe(slot: string): number | null {
   const m = SLOT_RE.exec(slot)
   if (!m) return null
-  const dia = inicioDoDia(Number(m[1]), Number(m[2]), Number(m[3]))
-  if (!Number.isFinite(dia)) return null
-  if (m[4] === 'noon') return buscaBinaria((t) => horaReal(t), 12, dia + 12 * 3_600_000, dia + 22 * 3_600_000)
-  return buscaBinaria((t) => (horaReal(t) + 12) % 24, 12, dia, dia + 12 * 3_600_000)
+  const t = paredeEmUtc(Number(m[1]), Number(m[2]), Number(m[3]), m[4] === 'noon' ? 12 : 0)
+  return Number.isFinite(t) ? t : null
+}
+
+/** o slot que vem antes (a 12 h de distância no relógio de ET), ou null se o slot é inválido */
+export function slotAnterior(slot: string): string | null {
+  const m = SLOT_RE.exec(slot)
+  if (!m || dropAtDe(slot) === null) return null
+  if (m[4] === 'noon') return `${m[1]}-${m[2]}-${m[3]}-midnight`
+  const ontem = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - DIA_MS).toISOString().slice(0, 10)
+  return `${ontem}-noon`
 }
 
 /** a janela completa de um slot (null = slot inválido) */
@@ -117,7 +93,7 @@ export function janela(slot: string): Janela | null {
 const dataUtc = (t: number) => new Date(t).toISOString().slice(0, 10)
 
 /**
- * Os slots em volta de `ms` (o dia UTC de ontem, de hoje e de amanhã, os dois de cada), em ordem de dropAt.
+ * Os slots em volta de `ms` (a data de ET de ontem, de hoje e de amanhã, os dois de cada; cada drop cai no mesmo dia UTC da sua data de ET), em ordem de dropAt.
  * Dois slots de um dia estão a 12 h um do outro: as janelas (aviso a expiração, ~35 min) nunca se sobrepõem.
  */
 export function slotsEm(ms: number): Janela[] {

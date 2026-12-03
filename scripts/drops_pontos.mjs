@@ -10,19 +10,21 @@
 //   - fora dos obstáculos: as pegadas (círculo, retângulo, polígono ou partes, no quadro local rotacionado como
 //     src/catalogo/forma.ts) das peças do catálogo com sítio, com 10 m de folga; peça de raio > 1500 m (parque, cúpula) não conta,
 //     como em src/mapa/cena.ts (o relevo dela já é o terreno);
-//   - a ~400 m ou mais uns dos outros (guloso, na ordem do arquivo, que é estável).
+//   - NOVO (03/12): só o ponto de via mais perto de cada casa do índice do jogo e de cada prédio do catálogo, a até 60 m da
+//     pegada, dedupe a 25 m, com o id em `perto`. O espaçamento de 400 m caiu.
 // Saída: [{ x, z }] com 1 casa decimal. O jogo põe a altura pelo terreno.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
-const mundo = process.argv[2] ?? join(aqui, '..', '..', 'dogcity-mundo')
+const mundo = process.argv[2] ?? join(aqui, '..', '..', 'dogcity-mundo-wt-casas-travas')
 const grafo = JSON.parse(readFileSync(join(mundo, 'public/dados/grafo_vias.json'), 'utf8'))
 const catalogo = JSON.parse(readFileSync(join(mundo, 'public/dados/catalogo.json'), 'utf8'))
 
 const ESPACO = 400
 const FOLGA = 10
+const PASSO = 10
 const RAIO_MAX_OBSTACULO = 1500
 
 // ── obstáculos (cópia enxuta de src/catalogo/forma.ts) ─────────────────────
@@ -88,15 +90,79 @@ for (const a of grafo.arestas) {
   const na = grafo.nos[a.a]
   const nb = grafo.nos[a.b]
   if (!na || !nb) continue
-  const x = (na.x + nb.x) / 2
-  const z = (na.z + nb.z) / 2
-  if (Math.abs(x) > 12000 || Math.abs(z) > 12000) continue
-  if (!livre(x, z)) { descartes.obstaculo++; continue }
-  candidatos.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 })
+  // o ponto médio de antes e, agora, amostras a cada ~10 m ao longo da aresta (via de chão, a mesma geometria): a via
+  // mais perto de uma casa quase nunca é o ponto médio de uma aresta de 100 m
+  const comp = Math.hypot(nb.x - na.x, nb.z - na.z)
+  const n = Math.max(1, Math.round(comp / PASSO))
+  for (let k = 0; k <= n; k++) {
+    const t = k / n
+    const x = na.x + (nb.x - na.x) * t
+    const z = na.z + (nb.z - na.z) * t
+    if (Math.abs(x) > 12000 || Math.abs(z) > 12000) continue
+    if (!livre(x, z)) { descartes.obstaculo++; continue }
+    candidatos.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 })
+  }
 }
+
+// ── casas e prédios: só entra o ponto de via mais perto de cada um ─────────
+// (decisão do fundador, 03/12: a caixa cai na rua ou calçada EM FRENTE a uma casa construída ou a um prédio do jogo)
+const ALCANCE = 60 // m: a via mais perto tem de estar a no máximo isto do sítio da casa/prédio
+const DEDUPE = 25 // m: dois pontos a menos disto entre si viram um só
+const RAIO_MAX_PREDIO = 400
+// peças do catálogo que são paisagem, estátua, rota, interior ou ponto de apoio: não são "prédio" para o drop
+const PAISAGEM = new Set(['NPC_GUIA', 'RUNESTONE', 'SELO_BTC', 'PATA_DIAMANTE', 'BUSTO_SATOSHI', 'ADERECOS_PRACA', 'LEONIDAS_ESTATUA',
+  'LEONIDAS_CAVERNA', 'IATE', 'SPHERE_INTERIOR', 'WEITSMAN_PASSEIO', 'DOG_MOTORS_PIER', 'FONTE_PRACA', 'SPACEPORT'])
+
+const alvos = []
+for (const f of readdirSync(join(mundo, 'public/dados/casas')).sort()) {
+  if (!/^-?\d+_-?\d+\.json$/.test(f)) continue
+  const j = JSON.parse(readFileSync(join(mundo, 'public/dados/casas', f), 'utf8'))
+  for (const e of j.entradas ?? []) {
+    const x = e.x ?? e.sitio?.x
+    const z = e.z ?? e.sitio?.z
+    if (typeof x === 'number' && typeof z === 'number') alvos.push({ id: e.id, tipo: 'casa', x, z, borda: (e.pegadaMundo ?? []).flat() })
+  }
+}
+const nCasasIndice = alvos.length
+for (const e of catalogo.entradas) {
+  if (!e.sitio || !e.pegada || e.categoria === 'planejada_sem_sitio' || e.categoria === 'infraestrutura' || PAISAGEM.has(e.id) || /^POSTO_/.test(e.id)) continue
+  if (raioDe(e.pegada) > RAIO_MAX_PREDIO) continue
+  const [x, z] = sitioDe(e.sitio)
+  alvos.push({ id: e.id, tipo: 'predio', x, z, r: raioDe(e.pegada) })
+}
+
+// distância da via à casa/prédio: casa = ao sítio ou ao vértice mais perto da pegada; prédio = ao sítio menos o raio da pegada
+function distAte(t, c) {
+  if (t.tipo === 'predio') return Math.max(0, Math.hypot(c.x - t.x, c.z - t.z) - t.r)
+  let d = Math.hypot(c.x - t.x, c.z - t.z)
+  for (const [vx, vz] of t.borda) d = Math.min(d, Math.hypot(c.x - vx, c.z - vz))
+  return d
+}
+
+// para cada alvo, o candidato de via mais perto (a no máximo ALCANCE da pegada); ordem estável pelo id
+alvos.sort((a, b) => (a.id < b.id ? -1 : 1))
+const escolhidos = []
+let semVia = 0
+for (const t of alvos) {
+  let melhor = null
+  let dm = Infinity
+  for (const c of candidatos) {
+    const d = distAte(t, c)
+    if (d < dm) { dm = d; melhor = c }
+  }
+  if (!melhor || dm > ALCANCE) { semVia++; if (process.env.DEBUG_SEMVIA) console.error("sem via", t.id, t.tipo, Math.round(dm)); continue }
+  escolhidos.push({ x: melhor.x, z: melhor.z, perto: t.id, tipo: t.tipo, d: dm })
+}
+// dedupe: pontos a menos de DEDUPE m entre si, fica o do alvo mais perto da via
+escolhidos.sort((a, b) => a.d - b.d || (a.perto < b.perto ? -1 : 1))
 const pontos = []
-for (const p of candidatos) {
-  if (pontos.every((q) => Math.hypot(p.x - q.x, p.z - q.z) >= ESPACO)) pontos.push(p)
+for (const p of escolhidos) {
+  if (pontos.every((q) => Math.hypot(p.x - q.x, p.z - q.z) >= DEDUPE)) pontos.push(p)
 }
-writeFileSync(join(aqui, '..', 'lib/game/drop/pontos.json'), JSON.stringify(pontos) + '\n')
-console.log(JSON.stringify({ arestas: grafo.arestas.length, obstaculos: obstaculos.length, descartes, candidatosAntesDoEspaco: candidatos.length, pontos: pontos.length }))
+pontos.sort((a, b) => (a.perto < b.perto ? -1 : 1))
+writeFileSync(join(aqui, '..', 'lib/game/drop/pontos.json'), JSON.stringify(pontos.map(({ x, z, perto }) => ({ x, z, perto }))) + '\n')
+console.log(JSON.stringify({
+  arestas: grafo.arestas.length, obstaculos: obstaculos.length, descartes, candidatosDeVia: candidatos.length,
+  alvos: { casasNoIndice: nCasasIndice, predios: alvos.length - nCasasIndice }, semViaAte60m: semVia, aposMelhorVia: escolhidos.length,
+  pontos: pontos.length, casas: pontos.filter((p) => p.tipo === 'casa').length, predios: pontos.filter((p) => p.tipo === 'predio').length,
+}))

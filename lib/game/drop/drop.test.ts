@@ -75,7 +75,7 @@ test('lugar: sem segredo (ausente ou curto) ou sem pontos, não há lugar (falha
   assert.equal(pontoDoSlot(SLOT, SEGREDO, []), null)
 })
 
-test('lugar: o HMAC é uniforme (10 mil slots numa lista de 479 pontos, nenhum balde passa de 2,2x a média)', () => {
+test('lugar: o HMAC é uniforme (10 mil slots numa lista de ~180 pontos, nenhum balde passa de 2,2x a média)', () => {
   const n = PONTOS_CANDIDATOS.length
   const baldes = new Array(n).fill(0)
   for (let i = 0; i < 10_000; i++) baldes[indiceDoSlot(SEGREDO, `slot-${i}`, n)]++
@@ -84,15 +84,49 @@ test('lugar: o HMAC é uniforme (10 mil slots numa lista de 479 pontos, nenhum b
   assert.ok(Math.min(...baldes) > 0)
 })
 
-test('pontos.json: forma, mundo, espaçamento de 400 m e lista não vazia', () => {
-  const pts = JSON.parse(readFileSync(join(__dirname, 'pontos.json'), 'utf8')) as Array<{ x: number; z: number }>
+test('pontos.json: forma {x, z, perto}, mundo, um ponto por casa/prédio, a 25 m ou mais uns dos outros', () => {
+  const pts = JSON.parse(readFileSync(join(__dirname, 'pontos.json'), 'utf8')) as Array<{ x: number; z: number; perto: string }>
   assert.ok(pts.length > 100)
   for (const p of pts) {
-    assert.deepEqual(Object.keys(p).sort(), ['x', 'z'])
+    assert.deepEqual(Object.keys(p).sort(), ['perto', 'x', 'z'])
     assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z) && Math.abs(p.x) <= 12000 && Math.abs(p.z) <= 12000)
+    assert.ok(typeof p.perto === 'string' && p.perto.length > 0)
   }
-  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z) >= 399.9)
+  assert.equal(new Set(pts.map((p) => p.perto)).size, pts.length, 'no máximo um ponto por casa/prédio')
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z) >= 24.9)
 })
+
+test('lugar: nunca o mesmo ponto em dois slots seguidos (próximo índice quando repete o anterior)', () => {
+  // com 5 pontos, o sorteio cru repete o anterior em 1 de cada 5 slots: a regra tem de empurrar para o próximo
+  const dois = ['A', 'B', 'C', 'D', 'E'].map((perto, i) => ({ x: i, z: i, perto }))
+  let slot: string | null = '2026-12-04-midnight'
+  let ant: string | null = null
+  let n = 0
+  for (let k = 0; k < 400; k++) {
+    const p = pontoDoSlot(slot!, SEGREDO, dois)!
+    if (ant !== null) assert.notEqual(p.perto, ant, slot!)
+    ant = p.perto ?? null
+    slot = proximoSlot(slot!)
+    n++
+  }
+  assert.equal(n, 400)
+  // na lista de verdade, 1.000 slots seguidos sem repetir
+  let a = ''
+  let s2 = '2026-12-04-midnight'
+  for (let k = 0; k < 1000; k++) {
+    const p = pontoDoSlot(s2, SEGREDO)!
+    assert.notEqual(p.perto, a, s2)
+    a = p.perto!
+    s2 = proximoSlot(s2)
+  }
+})
+
+/** o slot logo depois (a ordem do relógio de ET) */
+function proximoSlot(slot: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})-(noon|midnight)$/.exec(slot)!
+  if (m[2] === 'midnight') return `${m[1]}-noon`
+  return `${new Date(Date.parse(m[1] + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10)}-midnight`
+}
 
 // ── GET /api/game/drop ─────────────────────────────────────────────────────
 
