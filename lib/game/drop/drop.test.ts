@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import type { MintHolder } from '@/lib/dog/licence-lot'
 import { indiceDoSlot, pontoDoSlot, PONTOS_CANDIDATOS, RAIO_ZONA_M, SEGREDO_MIN, zonaDoSlot } from './lugar'
 import { janela } from './relogio'
-import { PREMIO_DOG, claimDrop, carteiraCurta, parseAcao, pingDrop, readDrop, readHistory, type DropDeps } from './service'
+import { PREMIO_DOG, REVELA_ANTES_MS, claimDrop, carteiraCurta, parseAcao, pingDrop, readDrop, readHistory, type DropDeps } from './service'
 import { MemoryDropStore } from './store-memory'
 
 const SEGREDO = 'segredo-de-teste-0123456789'
@@ -148,7 +148,7 @@ function proximoSlot(slot: string): string {
 
 // ── GET /api/game/drop ─────────────────────────────────────────────────────
 
-test('GET: desde o aviso traz a zona, mas só revela x/z/water a partir de dropAt', async () => {
+test('GET: desde o aviso traz a zona, mas só revela x/z/water quando o cargueiro aparece (dropAt - REVELA_ANTES_MS)', async () => {
   const deps = montar({ now: J.announceAt - 1 })
   let r = await readDrop(deps)
   assert.equal((r.body as any).current, null)
@@ -162,9 +162,9 @@ test('GET: desde o aviso traz a zona, mas só revela x/z/water a partir de dropA
   assert.ok(Math.hypot(c.zone.x - P.x, c.zone.z - P.z) <= c.zone.r)
   assert.equal(c.announceAt, J.announceAt); assert.equal(c.landAt, J.landAt); assert.equal(c.expiresAt, J.expiresAt)
   assert.equal((r.body as any).next.slot, '2026-12-04-noon')
-  deps.estado.now = J.dropAt - 1
+  deps.estado.now = J.dropAt - REVELA_ANTES_MS - 1
   assert.equal(((await readDrop(deps)).body as any).current.x, null)
-  deps.estado.now = J.dropAt
+  deps.estado.now = J.dropAt - REVELA_ANTES_MS
   const liberado = ((await readDrop(deps)).body as any).current
   assert.equal(liberado.x, P.x); assert.equal(liberado.z, P.z)
   assert.equal(liberado.water, P.agua === true)
