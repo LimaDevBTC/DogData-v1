@@ -1,6 +1,6 @@
 // Gera lib/game/drop/pontos.json: os pontos candidatos dos drops de 10.000 $DOG (FRENTE_DROPS_0312.md).
 //
-// Uso: node scripts/drops_pontos.mjs [pasta do dogcity-mundo]   (padrão: ../dogcity-mundo)
+// Uso: node scripts/drops_pontos.mjs [pasta do dogcity-mundo] [--cidade|--zona]
 //
 // Regras (o contrato):
 //   - pontos médios de arestas de CHÃO (`ponte: false`) do grafo de vias (public/dados/grafo_vias.json);
@@ -21,6 +21,7 @@ const aqui = dirname(fileURLToPath(import.meta.url))
 const mundo = process.argv[2] ?? join(aqui, '..', '..', 'dogcity-mundo-wt-casas-travas')
 const grafo = JSON.parse(readFileSync(join(mundo, 'public/dados/grafo_vias.json'), 'utf8'))
 const catalogo = JSON.parse(readFileSync(join(mundo, 'public/dados/catalogo.json'), 'utf8'))
+const modoZona = process.argv.includes('--zona')
 
 const ESPACO = 400
 const FOLGA = 10
@@ -56,14 +57,15 @@ function raioDe(f) {
   return 0
 }
 const obstaculos = []
-for (const e of catalogo.entradas) {
-  if (!e.sitio || !e.pegada || e.categoria === 'planejada_sem_sitio') continue
-  if (!Array.isArray(e.pegada) && 'anel' in e.pegada) continue
-  if (raioDe(e.pegada) > RAIO_MAX_OBSTACULO) continue
+function adicionarObstaculo(e) {
+  if (!e.sitio || !e.pegada || e.categoria === 'planejada_sem_sitio') return
+  if (!Array.isArray(e.pegada) && 'anel' in e.pegada) return
+  if (raioDe(e.pegada) > RAIO_MAX_OBSTACULO) return
   const [sx, sz] = sitioDe(e.sitio)
   const psi = Math.PI - (((e.rotacao ?? 180) * Math.PI) / 180)
   obstaculos.push({ sx, sz, c: Math.cos(psi), s: Math.sin(psi), forma: e.pegada, r: raioDe(e.pegada) })
 }
+for (const e of catalogo.entradas) adicionarObstaculo(e)
 function livre(x, z) {
   const pts = [[x, z]]
   for (let k = 0; k < 8; k++) pts.push([x + FOLGA * Math.cos((k * Math.PI) / 4), z + FOLGA * Math.sin((k * Math.PI) / 4)])
@@ -77,6 +79,84 @@ function livre(x, z) {
     }
   }
   return true
+}
+
+// ── ZONA DE 2,5 KM: terra livre e água rasa perto da margem ─────────────────────
+if (modoZona) {
+  // As casas são carregadas por bloco no jogo e não fazem parte do catálogo
+  // global. Para este modo elas entram na mesma regra de folga de 10 m.
+  for (const f of readdirSync(join(mundo, 'public/dados/casas')).sort()) {
+    if (!/^-?\d+_-?\d+\.json$/.test(f)) continue
+    const bloco = JSON.parse(readFileSync(join(mundo, 'public/dados/casas', f), 'utf8'))
+    for (const e of bloco.entradas ?? []) adicionarObstaculo(e)
+  }
+
+  const agua = JSON.parse(readFileSync(join(mundo, 'public/dados/agua.json'), 'utf8'))
+  const dentro = (poly, x, z) => dentroPoli(x, z, poly)
+  const distSegmento = (x, z, a, b) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1]
+    const den = dx * dx + dz * dz
+    const t = den === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / den))
+    return Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t))
+  }
+  const distBorda = (poly, x, z) => {
+    let d = Infinity
+    for (let i = 0; i < poly.length; i++) d = Math.min(d, distSegmento(x, z, poly[i], poly[(i + 1) % poly.length]))
+    return d
+  }
+  const regiaoAgua = (x, z) => {
+    for (const c of agua.canais) if (dentro(c.poly, x, z)) return { id: c.id, bordas: [c.poly] }
+    const le = agua.lagoPraca
+    if (dentro(le.polyExterno, x, z) && !dentro(le.polyIlha, x, z)) return { id: 'LAGO_PRACA', bordas: [le.polyExterno, le.polyIlha] }
+    for (const c of agua.corpos) if (dentro(c.poly, x, z)) return { id: c.id, bordas: [c.poly] }
+    return null
+  }
+
+  // Rotas publicadas pelo jogo são corredores vedados ao drop. A margem de
+  // 25 m cobre o casco do iate e espaço de manobra, não só sua linha central.
+  const rotas = []
+  for (const f of ['rota_iate.json', 'rota_iate_mar.json']) {
+    try { rotas.push(JSON.parse(readFileSync(join(mundo, 'public/dados', f), 'utf8')).pontos ?? []) } catch { /* rota opcional */ }
+  }
+  const emRota = (x, z) => rotas.some((r) => {
+    for (let i = 1; i < r.length; i++) if (distSegmento(x, z, r[i - 1], r[i]) < 25) return true
+    return false
+  })
+  const barcosLotes = JSON.parse(readFileSync(join(mundo, 'public/dados/barcos_lotes.json'), 'utf8'))
+  const piers = Object.values(barcosLotes.blocos).flat()
+    .filter((p) => p.m === 'pier')
+    .map((p) => p.longo?.c ?? p.curto?.c).filter(Boolean)
+  const emPier = (x, z) => piers.some(([px, pz]) => Math.hypot(x - px, z - pz) < 35)
+
+  const RAIO = 2500
+  const PASSO_ZONA = 205
+  const LINHA = PASSO_ZONA * Math.sqrt(3) / 2
+  const pontos = []
+  let aguaDescartadaFunda = 0, aguaDescartadaRota = 0, aguaDescartadaPier = 0, obstaculo = 0
+  let linha = 0
+  for (let z = -RAIO; z <= RAIO; z += LINHA, linha++) {
+    const desloca = linha % 2 ? PASSO_ZONA / 2 : 0
+    for (let x = -RAIO + desloca; x <= RAIO; x += PASSO_ZONA) {
+      if (Math.hypot(x, z) > RAIO) continue
+      if (!livre(x, z)) { obstaculo++; continue }
+      const regiao = regiaoAgua(x, z)
+      if (regiao) {
+        const margem = Math.min(...regiao.bordas.map((p) => distBorda(p, x, z)))
+        if (margem > 120) { aguaDescartadaFunda++; continue }
+        if (emRota(x, z)) { aguaDescartadaRota++; continue }
+        if (emPier(x, z)) { aguaDescartadaPier++; continue }
+      }
+      pontos.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, ...(regiao ? { agua: true } : {}) })
+    }
+  }
+  if (pontos.length < 300 || pontos.length > 600) throw new Error(`modo --zona gerou ${pontos.length} pontos; esperado 300..600`)
+  writeFileSync(join(aqui, '..', 'lib/game/drop/pontos.json'), JSON.stringify(pontos) + '\n')
+  console.log(JSON.stringify({
+    modo: 'zona', raio: RAIO, passo: PASSO_ZONA, obstaculos: obstaculos.length,
+    pontos: pontos.length, agua: pontos.filter((p) => p.agua).length,
+    descartes: { obstaculo, aguaFunda: aguaDescartadaFunda, rotaBarco: aguaDescartadaRota, pier: aguaDescartadaPier },
+  }))
+  process.exit(0)
 }
 
 // ── SATOSHI PLAZA (decisão do fundador, 03/12 noite): o drop cai SÓ na Satoshi Plaza ─────────────────────
