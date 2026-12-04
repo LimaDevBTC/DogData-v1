@@ -829,9 +829,9 @@ export default function DogCityDocsPage() {
                 history, not by money: no contribution and no draw moves a wallet, and each lot is
                 reserved for the wallet that earned it until the claim window closes (section 7).
                 That is the whole point of the city, a record of who was here. But arriving today shuts nobody out.
-                Every $DOG wallet already holds a lot from its own on-chain history, and anyone can
-                still become a Founder by order of arrival, build on the land they already own, and
-                take an entry in the Founders&apos; draw (section 6 covers all three).
+                Every $DOG wallet already holds a lot from its own on-chain history and can build on
+                the land it already owns. The Founders are the 138 wallets that funded the city up to
+                block 972,336, and that list is closed (section 6).
               </P>
               <P>
                 The airdrop itself did not disappear from the picture. It became the Original
@@ -1296,13 +1296,16 @@ export default function DogCityDocsPage() {
 
               <Sub>The Founders&apos; draw</Sub>
               <P className="mt-3">
-                One draw, among every Founder at any rung, on an announced date. Prizes: a
-                Runestone, held by the project and given away once; a custom building, the Patron
-                privilege granted to a winner at any rung; a street name, chosen by the winner and
-                printed on the city map; and the 1 of 1: black Cyber $DOG #1, the first one ever
-                given to a player. No lot is ever drawn: where a wallet lives is decided by its
-                Bitcoin history at block 966,670, never by a contribution. Only a lot its owner
-                leaves unclaimed goes on sale (section 7).
+                One draw, among the 138 Founders on the list inscribed at block 972,336, live inside
+                The Sphere on Sunday, December 7, 2026 at 10 PM ET. Prizes, in the order they are drawn:
+                a street name, chosen by the winner and printed on the city map; a custom building, the
+                Patron privilege granted to a winner at any rung; a black Cyber $DOG, the Patron car,
+                granted to a winner at any rung; and a Runestone, held by the project and given away
+                once. One prize per wallet. The seed is the hash of a Bitcoin block announced before the
+                draw: round i takes sha256(block hash + &quot;:&quot; + i) modulo the Founders still in the
+                draw, so anyone can repeat it with the public script. No lot is ever drawn: where a
+                wallet lives is decided by its Bitcoin history at block 966,670, never by a
+                contribution. Only a lot its owner leaves unclaimed goes on sale (section 7).
               </P>
 
               <Sub>Soulbound versus transferable</Sub>
