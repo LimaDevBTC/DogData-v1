@@ -6,7 +6,7 @@ import { sortearStandalone } from '../../../scripts/founders_draw.mjs'
 
 const HASH = '0'.repeat(64)
 const VETOR = [
-  { round: 1, prize: 'street_name', n: 102, address: 'bc1p65087q0z3724aw7rrzx3z3astrf30l9yglk8vguuruejsswy4n6qz04ndy' },
+  { round: 1, prize: 'dog_motors_supercar', n: 102, address: 'bc1p65087q0z3724aw7rrzx3z3astrf30l9yglk8vguuruejsswy4n6qz04ndy' },
   { round: 2, prize: 'custom_building', n: 1, address: 'bc1qj7dam98j6ktjcp320qu77y2vrylv49c2k2hkmu' },
   { round: 3, prize: 'black_cyber_dog', n: 109, address: 'bc1p3ejs9r5x32569apcem9p9n3rdzemvxjdrm9dd6v3pmxm6l7xwe2smuxurr' },
   { round: 4, prize: 'runestone', n: 61, address: 'bc1pfxddpf4nkq5nzucmrxhyentmvlh0dgppuzzdj4vwuqqu8zc7zqms6psrcp' },

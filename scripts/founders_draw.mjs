@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto'
 
-const PRIZES = ['street_name', 'custom_building', 'black_cyber_dog', 'runestone']
+const PRIZES = ['dog_motors_supercar', 'custom_building', 'black_cyber_dog', 'runestone']
 
 export async function sortearStandalone(blockHashHex) {
   if (typeof blockHashHex !== 'string' || !/^[0-9a-fA-F]{64}$/.test(blockHashHex)) {
