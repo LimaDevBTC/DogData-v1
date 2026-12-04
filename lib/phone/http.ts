@@ -8,6 +8,7 @@
 //   - só JSON, com teto em bytes; freio por IP e por conta; nada de cache (dado de uma pessoa).
 import { agirChamada, agirMural, feed, historicoChamadas, sondar } from './extra'
 import { apagarFoto, guardarFoto, lerFoto, lerLugar, LIMITES_FOTO, listarFotos, tirarAvatar, trocarAvatar, type Armazem } from './fotos'
+import { lerIdMensagem } from './rules'
 import { agir, buscar, contar, enviar, historico, inicio, ler, SemTabela, type PhoneDeps } from './service'
 
 export type CorpoLido = { ok: true; valor: unknown } | { ok: false; status: 400 | 413 }
@@ -25,7 +26,7 @@ export interface PortaHttp {
 const NO_STORE = { 'Cache-Control': 'no-store' }
 export const TETO_CORPO = 4096
 export const TETO_CORPO_CHAMADA = 24_000
-export const TETOS_IP = { inicio: 60, busca: 20, acao: 30, historico: 60, envio: 60, chamada: 120, mural: 60, fotos: 40, foto: 240, avatar: 20 } as const
+export const TETOS_IP = { inicio: 60, busca: 20, acao: 30, historico: 60, envio: 60, chamada: 120, mural: 120, fotos: 40, foto: 240, avatar: 20 } as const
 
 const json = (corpo: unknown, status = 200, extra: Record<string, string> = {}): Response =>
   Response.json(corpo, { status, headers: { ...NO_STORE, ...extra } })
@@ -199,16 +200,30 @@ export function getWall(req: Request, porta: PortaHttp, deps: PhoneDeps): Promis
   })
 }
 
+/**
+ * A chave do freio por conta de um gesto no mural. Cada gesto tem a sua, para um não travar o outro: a curtida não segura
+ * o post que vem logo depois, e curtir dois posts seguidos não é pressa (a chave da curtida, de apagar e de denunciar leva
+ * o id do post). Até 04/12/2026 a chave era uma só (`phone-wall:<conta>`) e quem curtia e respondia em seguida levava
+ * "Slow down". Gesto desconhecido ou id torto caem na chave geral.
+ */
+export function chaveFreioMural(conta: string, corpo: Record<string, unknown>): string {
+  if (corpo.action === 'post') return `phone-wall:${conta}:post`
+  const id = lerIdMensagem(corpo.id)
+  if (id && (corpo.action === 'like' || corpo.action === 'delete' || corpo.action === 'report')) return `phone-wall:${conta}:${corpo.action}:${id}`
+  return `phone-wall:${conta}`
+}
+
 /** POST /api/dogcity/phone/wall { action: post, text, reply? } | { action: like, id, on } | { action: delete, id } | { action: report, id, reason? } */
 export function postWall(req: Request, porta: PortaHttp, deps: PhoneDeps): Promise<Response> {
   return protegido(async () => {
     if (!ehJson(req)) return erro(415, 'Send JSON.', 'not_json')
     const conta = await entrada(req, porta, 'mural')
     if (typeof conta !== 'string') return conta
-    if (await porta.freioConta(`phone-wall:${conta}`, 1)) return erro(429, 'Slow down, try again in a moment.', 'slow')
     const corpo = await porta.lerCorpo(req, TETO_CORPO)
     const b = corpo.ok ? objeto(corpo.valor) : null
     if (!b) return erro(corpo.ok ? 400 : corpo.status, 'Invalid request.', 'invalid')
+    // um gesto por segundo por conta E por gesto, antes das regras que moram no banco (intervalo e teto do dia de quem publica)
+    if (await porta.freioConta(chaveFreioMural(conta, b), 1)) return erro(429, 'Slow down, try again in a moment.', 'slow')
     const r = await agirMural(deps, conta, b)
     return r.ok ? json(r) : recusa(r.why)
   })

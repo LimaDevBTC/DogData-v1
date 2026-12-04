@@ -27,6 +27,10 @@ Pendente: aplicar a 046; conta pelo X sem carteira (coluna `x_id` pronta, sem se
   liga para quem (amigos, sem bloqueio; não perturbe e silêncio não tocam e não são revelados a quem liga; ocupado). O áudio é
   ponta a ponta. TURN opcional por `PHONE_TURN_URLS`, `PHONE_TURN_USERNAME`, `PHONE_TURN_CREDENTIAL`.
 - Mural: posts de texto, curtida, denúncia e apagar o próprio; bloqueio some com os posts nos dois sentidos.
+- Ritmo de publicar (migração 060, 04/12/2026): post do feed e resposta num fio são contados à parte. Feed: 5 s entre dois e
+  60 por dia. Resposta: 2 s e 400 por dia (`LIMITES_EXTRA`). O freio por conta de 1 s tem uma chave por gesto
+  (`chaveFreioMural`): curtir não segura o post que vem em seguida. Sem a 060 aplicada o servidor funciona igual, só que o
+  intervalo e o teto ainda somam post e resposta.
 - `/api/dogcity/phone/runes`: as cinco runes do app (ids fixos) no endereço da sessão, pela UniSat. NÃO testada contra a UniSat.
 - Testes: `PGLITE=... npx tsx --test lib/phone/extra.sql.test.ts` (5, com três contas).
 
