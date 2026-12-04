@@ -29,6 +29,8 @@ export const JANELA_RASTRO_MS = 60_000
 export const MUNDO_MAX = 12_000
 const DIA_MS = 86_400_000
 export const HISTORICO = 60
+/** o ponto exato sai junto com o cargueiro, que aparece 35 s antes da soltura e precisa dele para a rota (o mapa nunca mostra) */
+export const REVELA_ANTES_MS = 40_000
 
 export interface DropDeps {
   store: DropStore
@@ -83,7 +85,7 @@ export async function readDrop(deps: DropDeps): Promise<Reply> {
   const ponto = atual ? pontoDoSlot(atual.slot, deps.segredo, deps.pontos) : null
   let current: Record<string, unknown> | null = null
   if (atual && ponto) {
-    const liberado = now >= atual.dropAt
+    const liberado = now >= atual.dropAt - REVELA_ANTES_MS
     const c = await claimado(deps, atual.slot)
     let handle: string | null = null
     if (c) {
