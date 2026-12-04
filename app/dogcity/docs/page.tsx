@@ -1300,8 +1300,8 @@ export default function DogCityDocsPage() {
                 The Sphere on Sunday, December 7, 2026 at 10 PM ET. Prizes, in the order they are drawn:
                 a street name, chosen by the winner and printed on the city map; a custom building, the
                 Patron privilege granted to a winner at any rung; a black Cyber $DOG, the Patron car,
-                granted to a winner at any rung; and a Runestone, held by the project and given away
-                once. One prize per wallet. The seed is the hash of a Bitcoin block announced before the
+                granted to a winner at any rung; and a Runestone, offered by Vincent of Cryptolution
+                and given away once. One prize per wallet. The seed is the hash of a Bitcoin block announced before the
                 draw: round i takes sha256(block hash + &quot;:&quot; + i) modulo the Founders still in the
                 draw, so anyone can repeat it with the public script. No lot is ever drawn: where a
                 wallet lives is decided by its Bitcoin history at block 966,670, never by a
