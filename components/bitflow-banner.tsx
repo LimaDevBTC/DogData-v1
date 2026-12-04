@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import Image from 'next/image'
 
 const BITFLOW_URL =
-  'https://app.bitflow.finance/tokens/DOG?utm_source=dogdata.xyz&utm_medium=display&utm_campaign=dog_paid_banner&utm_content=banner_home'
+  'https://app.bitflow.finance/tokens/DOG?utm_source=dogcity.space&utm_medium=display&utm_campaign=dog_paid_banner&utm_content=banner_home'
 
 const ADVERTISER = 'bitflow'
 

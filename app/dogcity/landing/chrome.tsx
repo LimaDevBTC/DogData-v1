@@ -259,7 +259,7 @@ export function Footer({ base = "" }: { base?: string } = {}) {
             { label: "Docs", href: "/dogcity/docs" },
             { label: MINT_HOST, href: MINT_URL },
           ]} />
-          <FooterCol title="DogData" links={[{ label: "dogdata.xyz", href: "/" }]} />
+          <FooterCol title="DogData" links={[{ label: "dogcity.space", href: "/" }]} />
         </div>
         <div className="mt-12 flex flex-col-reverse gap-6 lg:flex-row lg:items-center lg:justify-between border-t border-dc-snow/[0.12] pt-6">
           <p className="dc-label text-dc-dusty">

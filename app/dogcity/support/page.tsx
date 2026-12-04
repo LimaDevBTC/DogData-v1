@@ -81,8 +81,7 @@ export default function DogCitySupportPage() {
               <li>We never ask for your seed phrase or private keys. Anyone who does is a scammer.</li>
               <li>There is no mint, airdrop or verification outside the official site.</li>
               <li>
-                Official domains: <span className="font-mono text-snow">dogdata.xyz</span> and{" "}
-                <span className="font-mono text-snow">dogcity.space</span>.
+                Official domain: <span className="font-mono text-snow">dogcity.space</span>.
               </li>
             </ul>
           </div>

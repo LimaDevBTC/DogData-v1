@@ -56,7 +56,7 @@ export const metadata: Metadata = {
     shortcut: '/landing/v3/brand/dogcity-favicon.ico',
     apple: [{ url: '/landing/v3/brand/dogcity-apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
-  title: 'DogCity: a virtual city for DOG holders, on real lunar terrain | dogdata.xyz',
+  title: 'DogCity: a virtual city for DOG holders, on real lunar terrain | dogcity.space',
   description:
     // ⚠️ DUAS FRASES FALSAS SAIRAM DAQUI EM 22/09. "every self-custody DOG
     // wallet" nao sobrevive a quatro enderecos provadamente ingastaveis que

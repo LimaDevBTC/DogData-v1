@@ -77,8 +77,10 @@ function noDominioDaCidade(req: NextRequest): NextResponse | null {
   // 18/11/2026: o perfil tambem mora aqui (/profile -> /dogcity/profile, com a moldura da cidade e a CSP com nonce, como as demais)
   const alvo = ROTAS_SPACE[pathname.replace(/\/$/, '') || '/']
   if (alvo) return comCsp(req, new URL(alvo + search, req.url))
-  // o resto do DogData nao mora neste dominio
-  return NextResponse.redirect(`https://www.dogdata.xyz${pathname}${search}`, 308)
+  // O explorer e as APIs moram neste mesmo app. No dominio da cidade, qualquer rota que
+  // nao seja um atalho acima segue para o roteamento normal do Next (04/12/2026: o antigo
+  // destino dogdata.xyz expirou e nao pode mais receber trafego).
+  return NextResponse.next()
 }
 
 export function middleware(req: NextRequest) {

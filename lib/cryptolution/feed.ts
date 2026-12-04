@@ -138,7 +138,7 @@ export function fallbackFeed(): BroadcastFeed {
 export async function fetchBroadcast(limit = 6): Promise<BroadcastFeed> {
   try {
     const res = await fetch(FEED_URL(CRYPTOLUTION.channelId), {
-      headers: { "user-agent": "Mozilla/5.0 (compatible; DogCity/1.0; +https://dogdata.xyz)" },
+      headers: { "user-agent": "Mozilla/5.0 (compatible; DogCity/1.0; +https://dogcity.space)" },
       // cache na camada de fetch do Next: uma leitura do YouTube a cada ~30 min
       // serve todos os visitantes. SWR longo cobre uma janela em que o feed
       // esteja fora do ar sem a chapa piscar.

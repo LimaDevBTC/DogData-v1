@@ -35,7 +35,7 @@ const rpc: Rpc = async (fn, args) => {
 
 const ligada = (nome: string): boolean => process.env[nome] === 'true'
 const store = lotLicenceStore(supabase)
-const ORIGEM = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://www.dogdata.xyz'
+const ORIGEM = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://dogcity.space'
 
 /** O que o registro REAL diz da carteira, agora: lotes do mint (ou o lote atribuído do registro selado) e a licença de cada um. */
 async function posse(endereco: string): Promise<Posse | null> {
