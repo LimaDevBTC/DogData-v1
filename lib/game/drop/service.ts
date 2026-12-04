@@ -9,7 +9,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { heldLotsOf, type MintHolder } from '@/lib/dog/licence-lot'
 import { janela, janelaAtual, proximaJanela, type Janela } from './relogio'
-import { pontoDoSlot, type Ponto } from './lugar'
+import { pontoDoSlot, zonaDoSlot, type Ponto } from './lugar'
 import type { ClaimRow, DropStore } from './store'
 
 export interface Reply { status: number; body: Record<string, unknown> }
@@ -83,6 +83,7 @@ export async function readDrop(deps: DropDeps): Promise<Reply> {
   const ponto = atual ? pontoDoSlot(atual.slot, deps.segredo, deps.pontos) : null
   let current: Record<string, unknown> | null = null
   if (atual && ponto) {
+    const liberado = now >= atual.dropAt
     const c = await claimado(deps, atual.slot)
     let handle: string | null = null
     if (c) {
@@ -91,7 +92,9 @@ export async function readDrop(deps: DropDeps): Promise<Reply> {
     current = {
       slot: atual.slot, kind: atual.kind, amount: PREMIO_DOG,
       announceAt: atual.announceAt, dropAt: atual.dropAt, landAt: atual.landAt, expiresAt: atual.expiresAt,
-      x: ponto.x, z: ponto.z,
+      zone: zonaDoSlot(atual.slot, deps.segredo, ponto),
+      x: liberado ? ponto.x : null, z: liberado ? ponto.z : null,
+      water: liberado ? ponto.agua === true : null,
       claimed: c ? { handle, wallet: carteiraCurta(c.wallet), at: c.at } : null,
     }
   }

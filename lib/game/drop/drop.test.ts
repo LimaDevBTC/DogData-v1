@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { MintHolder } from '@/lib/dog/licence-lot'
-import { indiceDoSlot, pontoDoSlot, PONTOS_CANDIDATOS, SEGREDO_MIN } from './lugar'
+import { indiceDoSlot, pontoDoSlot, PONTOS_CANDIDATOS, RAIO_ZONA_M, SEGREDO_MIN, zonaDoSlot } from './lugar'
 import { janela } from './relogio'
 import { PREMIO_DOG, claimDrop, carteiraCurta, parseAcao, pingDrop, readDrop, readHistory, type DropDeps } from './service'
 import { MemoryDropStore } from './store-memory'
@@ -18,7 +18,7 @@ const A = 'bc1p' + 'a'.repeat(58)
 const B = 'bc1p' + 'b'.repeat(58)
 const SLOT = '2026-12-04-midnight'
 const J = janela(SLOT)!
-const PONTOS = [{ x: 100, z: 200 }, { x: -3000, z: 450 }, { x: 800, z: -1500 }, { x: 5, z: 5 }]
+const PONTOS = [{ x: 100, z: 200, agua: true as const }, { x: -3000, z: 450 }, { x: 800, z: -1500 }, { x: 5, z: 5 }]
 const P = pontoDoSlot(SLOT, SEGREDO, PONTOS)!
 const LOTE = 'S01-Q01-B0001-L001'
 const COM_LOTE: MintHolder = { lots: [LOTE], snapshotLot: null }
@@ -84,21 +84,33 @@ test('lugar: o HMAC é uniforme (10 mil slots numa lista de ~180 pontos, nenhum 
   assert.ok(Math.min(...baldes) > 0)
 })
 
-test('pontos.json: forma {x, z, perto}, só na Satoshi Plaza (anéis de 115 e 175 m), a 25 m ou mais uns dos outros', () => {
-  const pts = JSON.parse(readFileSync(join(__dirname, 'pontos.json'), 'utf8')) as Array<{ x: number; z: number; perto: string }>
-  assert.equal(pts.length, 24)
+test('pontos.json: 300..600 pontos espalhados no raio de 2,5 km, com terra e água marcadas', () => {
+  const pts = JSON.parse(readFileSync(join(__dirname, 'pontos.json'), 'utf8')) as Array<{ x: number; z: number; agua?: true }>
+  assert.ok(pts.length >= 300 && pts.length <= 600, `${pts.length} pontos`)
+  let naAgua = 0
   for (const p of pts) {
     const r = Math.hypot(p.x, p.z)
-    assert.ok(Math.abs(r - 115) < 0.2 || Math.abs(r - 175) < 0.2, `${p.perto} fora dos anéis da praça (r ${r})`)
-    assert.ok(p.perto.startsWith('SATOSHI_PLAZA_'))
+    assert.ok(r <= 2500, `ponto fora do raio: ${p.x},${p.z} (r ${r})`)
+    assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z))
+    assert.ok(p.agua === undefined || p.agua === true)
+    if (p.agua) naAgua++
   }
-  for (const p of pts) {
-    assert.deepEqual(Object.keys(p).sort(), ['perto', 'x', 'z'])
-    assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z) && Math.abs(p.x) <= 12000 && Math.abs(p.z) <= 12000)
-    assert.ok(typeof p.perto === 'string' && p.perto.length > 0)
+  assert.ok(naAgua > 0 && naAgua < pts.length, `${naAgua} pontos na água`)
+  assert.ok(pts.some((p) => p.x < -1500) && pts.some((p) => p.x > 1500))
+  assert.ok(pts.some((p) => p.z < -1500) && pts.some((p) => p.z > 1500))
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+    assert.ok(Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z) >= 204.8, 'malha perdeu o espaçamento')
   }
-  assert.equal(new Set(pts.map((p) => p.perto)).size, pts.length, 'no máximo um ponto por casa/prédio')
-  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z) >= 24.9)
+})
+
+test('zona: determinística, secreta e sempre contém o ponto exato', () => {
+  const z = zonaDoSlot(SLOT, SEGREDO, P)!
+  assert.deepEqual(z, zonaDoSlot(SLOT, SEGREDO, P))
+  assert.equal(z.r, RAIO_ZONA_M)
+  assert.ok(Math.hypot(z.x - P.x, z.z - P.z) <= z.r * 0.8)
+  assert.notDeepEqual(z, zonaDoSlot(SLOT, SEGREDO + 'outro', P))
+  assert.equal(zonaDoSlot(SLOT, null, P), null)
+  assert.equal(zonaDoSlot(SLOT, SEGREDO, null), null)
 })
 
 test('lugar: nunca o mesmo ponto em dois slots seguidos (próximo índice quando repete o anterior)', () => {
@@ -120,8 +132,9 @@ test('lugar: nunca o mesmo ponto em dois slots seguidos (próximo índice quando
   let s2 = '2026-12-04-midnight'
   for (let k = 0; k < 1000; k++) {
     const p = pontoDoSlot(s2, SEGREDO)!
-    assert.notEqual(p.perto, a, s2)
-    a = p.perto!
+    const chave = `${p.x},${p.z}`
+    assert.notEqual(chave, a, s2)
+    a = chave
     s2 = proximoSlot(s2)
   }
 })
@@ -135,7 +148,7 @@ function proximoSlot(slot: string): string {
 
 // ── GET /api/game/drop ─────────────────────────────────────────────────────
 
-test('GET: fora da janela current é null e next aponta o próximo; do aviso à expiração current traz o ponto', async () => {
+test('GET: desde o aviso traz a zona, mas só revela x/z/water a partir de dropAt', async () => {
   const deps = montar({ now: J.announceAt - 1 })
   let r = await readDrop(deps)
   assert.equal((r.body as any).current, null)
@@ -144,9 +157,18 @@ test('GET: fora da janela current é null e next aponta o próximo; do aviso à 
   r = await readDrop(deps)
   const c = (r.body as any).current
   assert.equal(c.slot, SLOT); assert.equal(c.kind, 'midnight'); assert.equal(c.amount, PREMIO_DOG)
-  assert.equal(c.x, P.x); assert.equal(c.z, P.z); assert.equal(c.claimed, null)
+  assert.equal(c.x, null); assert.equal(c.z, null); assert.equal(c.water, null); assert.equal(c.claimed, null)
+  assert.deepEqual(c.zone, zonaDoSlot(SLOT, SEGREDO, P))
+  assert.ok(Math.hypot(c.zone.x - P.x, c.zone.z - P.z) <= c.zone.r)
   assert.equal(c.announceAt, J.announceAt); assert.equal(c.landAt, J.landAt); assert.equal(c.expiresAt, J.expiresAt)
   assert.equal((r.body as any).next.slot, '2026-12-04-noon')
+  deps.estado.now = J.dropAt - 1
+  assert.equal(((await readDrop(deps)).body as any).current.x, null)
+  deps.estado.now = J.dropAt
+  const liberado = ((await readDrop(deps)).body as any).current
+  assert.equal(liberado.x, P.x); assert.equal(liberado.z, P.z)
+  assert.equal(liberado.water, P.agua === true)
+  assert.deepEqual(liberado.zone, c.zone, 'a zona não muda quando o ponto é liberado')
   deps.estado.now = J.expiresAt
   assert.equal(((await readDrop(deps)).body as any).current, null)
 })
