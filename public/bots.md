@@ -2,7 +2,7 @@
 
 Documentation to facilitate bot and integration access to DOG (Dog•Go•To•The•Moon) data on DogData.
 
-**Base URL:** `https://www.dogdata.xyz`
+**Base URL:** `https://dogcity.space`
 
 ---
 
@@ -11,7 +11,7 @@ Documentation to facilitate bot and integration access to DOG (Dog•Go•To•T
 Most endpoints work without an API key (public tier: 20 req/hr). For higher limits, generate a key:
 
 ```bash
-curl -s -X POST "https://www.dogdata.xyz/api/keys/generate" \
+curl -s -X POST "https://dogcity.space/api/keys/generate" \
   -H "Content-Type: application/json" \
   -d '{"email": "bot@example.com", "name": "My Bot"}'
 ```
@@ -126,7 +126,7 @@ Fields: `holder_count`, `price_usd`, `market_cap_usd`, `volume_24h_usd`, `liquid
 | `GET /api/events` | SSE stream: `new_transaction`, `price_update`, `whale_alert`, `new_block`, `heartbeat` |
 
 ```bash
-curl -N "https://www.dogdata.xyz/api/events?events=whale_alert,price_update"
+curl -N "https://dogcity.space/api/events?events=whale_alert,price_update"
 ```
 
 ### Service
@@ -144,10 +144,10 @@ curl -N "https://www.dogdata.xyz/api/events?events=whale_alert,price_update"
 npx @dogdata/mcp-server
 ```
 
-- HTTP endpoint: `https://www.dogdata.xyz/mcp`
+- HTTP endpoint: `https://dogcity.space/mcp`
 - 16 tools, 8 resources, 4 prompts
 - Transports: `stdio` (Claude Desktop) + `streamable-http` (remote agents)
-- Full capabilities: `https://www.dogdata.xyz/api/agent/capabilities`
+- Full capabilities: `https://dogcity.space/api/agent/capabilities`
 
 ---
 
@@ -155,41 +155,41 @@ npx @dogdata/mcp-server
 
 ### cURL — Rune stats
 ```bash
-curl -s "https://www.dogdata.xyz/api/dog-rune/stats" | jq
+curl -s "https://dogcity.space/api/dog-rune/stats" | jq
 ```
 
 ### cURL — Holder by address
 ```bash
-curl -s "https://www.dogdata.xyz/api/dog-rune/holders?address=bc1q..." | jq
+curl -s "https://dogcity.space/api/dog-rune/holders?address=bc1q..." | jq
 ```
 
 ### cURL — Whale alerts (tweet format)
 ```bash
-curl -s "https://www.dogdata.xyz/api/whale-alerts?format=tweet" | jq
+curl -s "https://dogcity.space/api/whale-alerts?format=tweet" | jq
 ```
 
 ### cURL — Multichain holders
 ```bash
-curl -s "https://www.dogdata.xyz/api/multichain/holders?chain=stacks" | jq
+curl -s "https://dogcity.space/api/multichain/holders?chain=stacks" | jq
 ```
 
 ### cURL — Markets
 ```bash
-curl -s "https://www.dogdata.xyz/api/markets" | jq
+curl -s "https://dogcity.space/api/markets" | jq
 ```
 
 ### Python
 ```python
 import requests
 
-r = requests.get("https://www.dogdata.xyz/api/dog-rune/stats")
+r = requests.get("https://dogcity.space/api/dog-rune/stats")
 stats = r.json()
 print(stats.get("totalHolders"), stats.get("metadata", {}).get("supply"))
 ```
 
 ### JavaScript/Node
 ```javascript
-const res = await fetch('https://www.dogdata.xyz/api/markets');
+const res = await fetch('https://dogcity.space/api/markets');
 const data = await res.json();
 console.log(data.marketData?.price, data.marketData?.marketCap);
 ```
@@ -222,14 +222,14 @@ console.log(data.marketData?.price, data.marketData?.marketCap);
 
 ## Useful Links
 
-- **Site:** https://www.dogdata.xyz
-- **API Discovery:** https://www.dogdata.xyz/api
-- **Docs:** https://www.dogdata.xyz/docs
-- **OpenAPI spec:** https://www.dogdata.xyz/api/openapi.json
-- **Capabilities:** https://www.dogdata.xyz/api/agent/capabilities
-- **LLM context:** https://www.dogdata.xyz/llms.txt
+- **Site:** https://dogcity.space
+- **API Discovery:** https://dogcity.space/api
+- **Docs:** https://dogcity.space/docs
+- **OpenAPI spec:** https://dogcity.space/api/openapi.json
+- **Capabilities:** https://dogcity.space/api/agent/capabilities
+- **LLM context:** https://dogcity.space/llms.txt
 - **Twitter:** @dogdatabtc
-- **This file:** https://www.dogdata.xyz/bots.md
+- **This file:** https://dogcity.space/bots.md
 
 ---
 

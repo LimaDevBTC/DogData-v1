@@ -352,7 +352,7 @@ export default function PainelAnalytics() {
       <footer className={`border-t ${HAIR_SOFT} mt-8`}>
         <div className="max-w-[1400px] mx-auto px-5 md:px-10 py-6 flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <span className="font-mono text-[10px] tracking-[0.2em] uppercase text-white/25">
-            dogdata.xyz
+            dogcity.space
           </span>
           <span className="font-mono text-[10px] text-white/25">
             auto-refresh 60s · unlisted route · this route is not measured

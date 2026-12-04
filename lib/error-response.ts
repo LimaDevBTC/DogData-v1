@@ -31,7 +31,7 @@ export function errorResponse(
       message,
       status,
       ...(options?.retryAfter && { retry_after: options.retryAfter }),
-      docs_url: "https://www.dogdata.xyz/docs",
+      docs_url: "https://dogcity.space/docs",
     },
   };
 

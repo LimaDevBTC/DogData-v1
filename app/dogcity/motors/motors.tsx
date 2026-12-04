@@ -120,7 +120,7 @@ function Footer() {
           <FooterCol title="DOG MOTORS" links={[{ label: "The place", href: "#place" }, { label: "The cars", href: "#cars" }, { label: "How to buy", href: "#buy" }]} />
           <FooterCol title="City" links={[{ label: "DogCity", href: "/dogcity" }, { label: "Play DogCity", href: CITY_URL }, { label: "Atlas", href: "/dogcity/atlas" }]} />
           <FooterCol title="Mint" links={[{ label: "Docs", href: "/dogcity/docs" }, { label: MINT_HOST, href: MINT_URL }]} />
-          <FooterCol title="DogData" links={[{ label: "dogdata.xyz", href: "/" }]} />
+          <FooterCol title="DogData" links={[{ label: "dogcity.space", href: "/" }]} />
         </div>
         <div className="mt-12 border-t border-dc-snow/[0.12] pt-6">
           <p className="font-mono text-[10px] leading-[17px] text-dc-dusty">

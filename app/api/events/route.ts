@@ -152,7 +152,7 @@ export async function GET(request: NextRequest) {
                       total_dog_formatted: `${formatDog(amount)} DOG`,
                       threshold_used: whaleThreshold,
                       explorer_url: `https://mempool.space/tx/${tx.txid || ''}`,
-                      dogdata_url: `https://www.dogdata.xyz/transactions?search=${tx.txid || ''}`,
+                      dogdata_url: `https://dogcity.space/transactions?search=${tx.txid || ''}`,
                     },
                     timestamp: new Date().toISOString(),
                   });

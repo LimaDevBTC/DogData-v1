@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 ;
 
 export async function GET() {
-  const baseUrl = 'https://www.dogdata.xyz';
+  const baseUrl = 'https://dogcity.space';
 
   // Fetch live stats
   let liveStats = {

@@ -45,7 +45,7 @@ const barlow = Barlow({
 
 const siteUrl = (() => {
   const u = process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_URL
-  if (!u) return 'https://dogdata.xyz'
+  if (!u) return 'https://dogcity.space'
   return u.startsWith('http') ? u.replace(/\/$/, '') : `https://${u}`
 })()
 

@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
       },
       usage: {
         header: `Authorization: Bearer ${apiKey}`,
-        example_curl: `curl -H "Authorization: Bearer ${apiKey}" https://www.dogdata.xyz/api/dog-rune/holders?limit=10`,
+        example_curl: `curl -H "Authorization: Bearer ${apiKey}" https://dogcity.space/api/dog-rune/holders?limit=10`,
       }
     }, { status: 201 });
 

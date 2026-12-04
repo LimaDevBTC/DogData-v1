@@ -17,7 +17,7 @@ import { HERO } from "./media"
 
 const DESCRIPTION =
   "The dealership of DOG CITY, on the Orla Nobre. Sixteen cars in six classes, bought with DC Points earned by playing, registered to the wallet that buys them."
-const OG = "https://www.dogdata.xyz/dogcity-motors/og-dog-motors-r2.jpg"
+const OG = "https://dogcity.space/dogcity-motors/og-dog-motors-r2.jpg"
 
 export const metadata: Metadata = {
   title: "DOG MOTORS · The dealership of DOG CITY",

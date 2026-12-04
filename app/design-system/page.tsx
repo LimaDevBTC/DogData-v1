@@ -521,7 +521,7 @@ export default function DesignSystemPage() {
         ════════════════════════════════════════════════════════ */}
         <footer className="border-t border-border-subtle py-12 text-center">
           <p className="font-sans text-sm text-text-tertiary">
-            Bitcoin Intelligence Design System &mdash; dogdata.xyz
+            Bitcoin Intelligence Design System &mdash; dogcity.space
           </p>
           <p className="font-mono text-xs text-text-tertiary mt-2">
             $DOG GO TO THE MOON

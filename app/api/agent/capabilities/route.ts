@@ -41,20 +41,20 @@ export async function GET() {
     description: "World's most comprehensive DOG\u2022GO\u2022TO\u2022THE\u2022MOON data platform — Bitcoin L1, Stacks, and Solana",
     protocols: {
       rest: {
-        base_url: "https://www.dogdata.xyz/api",
-        openapi_spec: "https://www.dogdata.xyz/api/openapi.json",
+        base_url: "https://dogcity.space/api",
+        openapi_spec: "https://dogcity.space/api/openapi.json",
         auth: "bearer_token",
-        docs: "https://www.dogdata.xyz/docs"
+        docs: "https://dogcity.space/docs"
       },
       mcp: {
         npm_package: "@dogdata/mcp-server",
-        http_endpoint: "https://www.dogdata.xyz/mcp",
+        http_endpoint: "https://dogcity.space/mcp",
         transport: ["stdio", "streamable-http"],
         tools_count: 17,
         resources_count: 8
       },
       sse: {
-        endpoint: "https://www.dogdata.xyz/api/events",
+        endpoint: "https://dogcity.space/api/events",
         events: ["new_transaction", "price_update", "whale_alert", "new_block"]
       }
     },
@@ -166,8 +166,8 @@ export async function GET() {
       enterprise: { requests_per_hour: 50000, description: "For high-volume agents" }
     },
     links: {
-      website: "https://www.dogdata.xyz",
-      api_docs: "https://www.dogdata.xyz/docs",
+      website: "https://dogcity.space",
+      api_docs: "https://dogcity.space/docs",
       github: "https://github.com/dogdata",
       mcp_npm: "https://www.npmjs.com/package/@dogdata/mcp-server"
     }
