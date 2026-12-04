@@ -9,7 +9,7 @@ export type Founder = {
 }
 
 export const PRIZES = [
-  { id: 'street_name', round: 1 },
+  { id: 'dog_motors_supercar', round: 1 },
   { id: 'custom_building', round: 2 },
   { id: 'black_cyber_dog', round: 3 },
   { id: 'runestone', round: 4 },

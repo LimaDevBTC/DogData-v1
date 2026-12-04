@@ -1298,14 +1298,15 @@ export default function DogCityDocsPage() {
               <P className="mt-3">
                 One draw, among the 138 Founders on the list inscribed at block 972,336, live inside
                 The Sphere on Sunday, December 7, 2026 at 10 PM ET. Prizes, in the order they are drawn:
-                a street name, chosen by the winner and printed on the city map; a custom building, the
+                a DOG MOTORS supercar of the winner&apos;s choice, delivered to their garage in the game; a custom building, the
                 Patron privilege granted to a winner at any rung; a black Cyber $DOG, the Patron car,
                 granted to a winner at any rung; and a Runestone, offered by Vincent of Cryptolution
                 and given away once. One prize per wallet. The seed is the hash of a Bitcoin block announced before the
                 draw: round i takes sha256(block hash + &quot;:&quot; + i) modulo the Founders still in the
                 draw, so anyone can repeat it with the public script. No lot is ever drawn: where a
                 wallet lives is decided by its Bitcoin history at block 966,670, never by a
-                contribution. Only a lot its owner leaves unclaimed goes on sale (section 7).
+                contribution. Only a lot its owner leaves unclaimed goes on sale (section 7). Updated before the
+                draw was announced: the DOG MOTORS supercar replaces the street name listed in an earlier version.
               </P>
 
               <Sub>Soulbound versus transferable</Sub>
