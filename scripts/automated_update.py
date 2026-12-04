@@ -403,6 +403,19 @@ def clean_rebase_state():
 
 def git_commit_and_push():
     """Faz commit e push das mudanças para o GitHub"""
+    # 04/12/2026: de 19/11 a 04/12 a pasta ficou em outro branch (uma sessao trocou e nao voltou). O commit dos dados ia
+    # para aquele branch, o push do main era recusado e a lista de holders do site parou em 19/11 sem ninguem ver.
+    # Trava: so' commita e empurra no main. Fora dele, nao toca em nada (o `git add -A` pegaria trabalho de outra sessao).
+    try:
+        ramo = subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], cwd=PROJECT_ROOT,
+                              capture_output=True, text=True, timeout=30).stdout.strip()
+    except Exception as e:
+        log(f"❌ Nao consegui ler o branch atual ({e}); commit e push cancelados")
+        return False
+    if ramo != 'main':
+        log(f"❌ A PASTA ESTA NO BRANCH '{ramo}', NAO NO main: commit e push CANCELADOS. "
+            f"Os dados do site NAO serao atualizados ate alguem voltar a pasta para o main (git checkout main).")
+        return False
     try:
         log("📤 Preparando commit e push para GitHub...")
         clean_rebase_state()
