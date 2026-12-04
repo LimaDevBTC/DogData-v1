@@ -79,6 +79,42 @@ function livre(x, z) {
   return true
 }
 
+// ── SATOSHI PLAZA (decisão do fundador, 03/12 noite): o drop cai SÓ na Satoshi Plaza ─────────────────────
+// A proposta do Vavá (dogcity-mundo#661): 24 pontos em dois anéis em volta do centro da praça, nos caminhos de granito
+// do GPS (I1 r 115 e I2 r 175, src/cidade/piso_praca.ts), rumos 15° + 30°·k (entre as alamedas). Um ponto que cai
+// dentro ou a menos de FOLGA de uma peça (a Pata de Diamante, o jardim do White Paper, o Dog Social Club) anda pelo
+// mesmo anel, 1° de cada vez, até ficar livre. `node scripts/drops_pontos.mjs <mundo> --cidade` volta à regra de antes
+// (a via em frente às casas e prédios do mapa inteiro).
+if (!process.argv.includes('--cidade')) {
+  // a laje da praça (PRACA) é o próprio chão aqui, não obstáculo; o resto do catálogo (aderecos, monumentos, prédios) conta
+  const laje = catalogo.entradas.find((e) => e.id === 'PRACA')
+  if (laje) {
+    const [lx, lz] = sitioDe(laje.sitio)
+    for (let i = obstaculos.length - 1; i >= 0; i--) if (obstaculos[i].forma === laje.pegada && obstaculos[i].sx === lx && obstaculos[i].sz === lz) obstaculos.splice(i, 1)
+  }
+  const ANEIS = [115, 175]
+  const pts = []
+  for (const r of ANEIS) {
+    for (let k = 0; k < 12; k++) {
+      const base = 15 + 30 * k
+      let achou = null
+      for (let d = 0; d <= 20 && !achou; d++) {
+        for (const rumo of d === 0 ? [base] : [base + d, base - d]) {
+          const a = (rumo * Math.PI) / 180
+          const x = r * Math.sin(a)
+          const z = -r * Math.cos(a)
+          if (livre(x, z)) { achou = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, perto: `SATOSHI_PLAZA_R${r}_${String(((rumo % 360) + 360) % 360).padStart(3, '0')}` }; break }
+        }
+      }
+      if (!achou) throw new Error(`sem lugar livre no anel ${r} perto do rumo ${base}`)
+      pts.push(achou)
+    }
+  }
+  writeFileSync(join(aqui, '..', 'lib/game/drop/pontos.json'), JSON.stringify(pts) + '\n')
+  console.log(JSON.stringify({ modo: 'satoshi_plaza', obstaculos: obstaculos.length, pontos: pts.length, deslocados: pts.filter((p) => Number(p.perto.slice(-3)) % 30 !== 15).map((p) => p.perto) }))
+  process.exit(0)
+}
+
 // ── arestas ────────────────────────────────────────────────────────────────
 const classeFora = (c) => /tunel|eclusa|^alca$|^estrada_lunar$/.test(c)
 const candidatos = []

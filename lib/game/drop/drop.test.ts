@@ -84,9 +84,14 @@ test('lugar: o HMAC é uniforme (10 mil slots numa lista de ~180 pontos, nenhum 
   assert.ok(Math.min(...baldes) > 0)
 })
 
-test('pontos.json: forma {x, z, perto}, mundo, um ponto por casa/prédio, a 25 m ou mais uns dos outros', () => {
+test('pontos.json: forma {x, z, perto}, só na Satoshi Plaza (anéis de 115 e 175 m), a 25 m ou mais uns dos outros', () => {
   const pts = JSON.parse(readFileSync(join(__dirname, 'pontos.json'), 'utf8')) as Array<{ x: number; z: number; perto: string }>
-  assert.ok(pts.length > 100)
+  assert.equal(pts.length, 24)
+  for (const p of pts) {
+    const r = Math.hypot(p.x, p.z)
+    assert.ok(Math.abs(r - 115) < 0.2 || Math.abs(r - 175) < 0.2, `${p.perto} fora dos anéis da praça (r ${r})`)
+    assert.ok(p.perto.startsWith('SATOSHI_PLAZA_'))
+  }
   for (const p of pts) {
     assert.deepEqual(Object.keys(p).sort(), ['perto', 'x', 'z'])
     assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z) && Math.abs(p.x) <= 12000 && Math.abs(p.z) <= 12000)
