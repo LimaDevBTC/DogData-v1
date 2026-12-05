@@ -8,8 +8,13 @@ import { createHmac } from 'node:crypto'
 import PONTOS from './pontos.json'
 import { slotAnterior } from './relogio'
 
-/** `perto`: o id da casa ou do prédio em frente ao qual a caixa cai (só informativo; a API segue devolvendo x e z) */
-export interface Ponto { x: number; z: number; perto?: string }
+/** `perto`: referência informativa; `agua`: a caixa deve boiar na lâmina d'água. */
+export interface Ponto { x: number; z: number; perto?: string; agua?: true }
+
+export interface Zona { x: number; z: number; r: number }
+
+/** raio que a API revela no lugar do ponto exato durante todo o drop */
+export const RAIO_ZONA_M = 350
 
 /** a lista fixa de pontos candidatos (só x e z; o jogo põe a altura pelo terreno) */
 export const PONTOS_CANDIDATOS: readonly Ponto[] = PONTOS as Ponto[]
@@ -27,6 +32,23 @@ export function segredoDoDrop(): string | null {
 export function indiceDoSlot(segredo: string, slot: string, n: number): number {
   const mac = createHmac('sha256', segredo).update(slot).digest()
   return mac.readUIntBE(0, 6) % n
+}
+
+/**
+ * Círculo aproximado do slot. O HMAC separado impede que o deslocamento revele
+ * bits do sorteio do ponto. O comprimento (não a área) é uniforme em [0, 0,8r].
+ */
+export function zonaDoSlot(slot: string, segredo: string | null, ponto: Ponto | null): Zona | null {
+  if (!segredo || segredo.length < SEGREDO_MIN || !ponto) return null
+  const mac = createHmac('sha256', segredo).update(`${slot}:zona`).digest()
+  const unidade = 2 ** 48
+  const angulo = (mac.readUIntBE(0, 6) / unidade) * Math.PI * 2
+  const comprimento = (mac.readUIntBE(6, 6) / unidade) * RAIO_ZONA_M * 0.8
+  return {
+    x: ponto.x + Math.cos(angulo) * comprimento,
+    z: ponto.z + Math.sin(angulo) * comprimento,
+    r: RAIO_ZONA_M,
+  }
 }
 
 const mesmoLugar = (a: Ponto, b: Ponto) => a.x === b.x && a.z === b.z
