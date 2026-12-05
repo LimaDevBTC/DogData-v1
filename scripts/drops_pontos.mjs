@@ -128,8 +128,8 @@ if (modoZona) {
     .map((p) => p.longo?.c ?? p.curto?.c).filter(Boolean)
   const emPier = (x, z) => piers.some(([px, pz]) => Math.hypot(x - px, z - pz) < 35)
 
-  const RAIO = 2500
-  const PASSO_ZONA = 205
+  const RAIO = 5000
+  const PASSO_ZONA = 300
   const LINHA = PASSO_ZONA * Math.sqrt(3) / 2
   const pontos = []
   let aguaDescartadaFunda = 0, aguaDescartadaRota = 0, aguaDescartadaPier = 0, obstaculo = 0
@@ -149,7 +149,7 @@ if (modoZona) {
       pontos.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, ...(regiao ? { agua: true } : {}) })
     }
   }
-  if (pontos.length < 300 || pontos.length > 600) throw new Error(`modo --zona gerou ${pontos.length} pontos; esperado 300..600`)
+  if (pontos.length < 500 || pontos.length > 1200) throw new Error(`modo --zona gerou ${pontos.length} pontos; esperado 500..1200`)
   writeFileSync(join(aqui, '..', 'lib/game/drop/pontos.json'), JSON.stringify(pontos) + '\n')
   console.log(JSON.stringify({
     modo: 'zona', raio: RAIO, passo: PASSO_ZONA, obstaculos: obstaculos.length,

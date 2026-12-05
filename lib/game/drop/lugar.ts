@@ -14,7 +14,7 @@ export interface Ponto { x: number; z: number; perto?: string; agua?: true }
 export interface Zona { x: number; z: number; r: number }
 
 /** raio que a API revela no lugar do ponto exato durante todo o drop */
-export const RAIO_ZONA_M = 350
+export const RAIO_ZONA_M = 500
 
 /** a lista fixa de pontos candidatos (só x e z; o jogo põe a altura pelo terreno) */
 export const PONTOS_CANDIDATOS: readonly Ponto[] = PONTOS as Ponto[]
