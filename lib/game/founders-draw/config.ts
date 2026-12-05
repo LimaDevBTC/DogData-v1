@@ -1,5 +1,5 @@
-export const EVENTO_EM = '2026-12-08T03:00:00Z'
-export const PORTAS_EM = '2026-12-08T02:45:00Z'
+export const EVENTO_EM = '2026-12-07T03:00:00Z'
+export const PORTAS_EM = '2026-12-07T02:45:00Z'
 
 /** Ausente ou inválida significa que a altura ainda não foi anunciada. */
 export function seedHeightFromEnv(value = process.env.FOUNDERS_DRAW_SEED_HEIGHT): number | null {
