@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-05T18:36:13.360869+00:00",
+  "generated_at": "2026-12-05T19:32:20.861624+00:00",
   "data_source": {
     "forensic_behavioral_analysis": "data/forensic_behavioral_analysis.json",
     "chain_stats_jsonl": "data/diamond_paws_analysis/chain_stats.jsonl",
@@ -22,11 +22,11 @@
     "pct_of_supply": 19.46005722
   },
   "lost_relaxed": {
-    "count": 5839,
-    "pct_of_diamond_paws": 30.781801887289788,
-    "dog_locked": 5534593320.0,
-    "pct_of_diamond_paws_dog": 28.440786465477824,
-    "pct_of_supply": 5.53459332
+    "count": 3000,
+    "pct_of_diamond_paws": 15.815277558121146,
+    "dog_locked": 2860726290.0,
+    "pct_of_diamond_paws_dog": 14.700502972107909,
+    "pct_of_supply": 2.86072629
   },
   "lost_strict": {
     "count": 2,
@@ -36,21 +36,21 @@
     "pct_of_supply": 0.0017796119999999999
   },
   "active_after_airdrop": {
-    "count": 13130,
-    "pct_of_diamond_paws": 69.21819811271021,
-    "dog_held": 13925463900.0,
+    "count": 15969,
+    "pct_of_diamond_paws": 84.18472244187886,
+    "dog_held": 16599330930.0,
     "spent_txo_buckets": {
-      "100+": 1790,
-      "21-100": 3553,
-      "6-20": 3220,
-      "2-5": 2654,
+      "100+": 1854,
+      "21-100": 4143,
+      "6-20": 5190,
+      "2-5": 2869,
       "1": 1913
     },
     "note": "These wallets sent something (BTC, other runes\u2026) but their DOG balance equals the airdrop amount \u2014 they're alive HODLers, not lost."
   },
   "funded_after_airdrop_but_unspent": {
-    "count": 5839,
-    "dog_in_these_wallets": 5534593320.0,
+    "count": 3000,
+    "dog_in_these_wallets": 2860726290.0,
     "interpretation": "Received passive deposits (dust attacks, later airdrops, etc.) but never spent. Still 'lost relaxed' \u2014 incoming proves nothing about key control.",
     "extra_deposits_distribution": {
       "1_to_2": {
@@ -58,44 +58,37 @@
         "dog": 1779612.0
       },
       "3_to_5": {
-        "wallets": 641,
-        "dog": 574814676.0
+        "wallets": 347,
+        "dog": 312321906.0
       },
       "6_to_20": {
-        "wallets": 3976,
-        "dog": 3762989574.0
+        "wallets": 2043,
+        "dog": 1959352812.0
       },
       "21_to_100": {
-        "wallets": 1107,
-        "dog": 1089122544.0
+        "wallets": 556,
+        "dog": 541002048.0
       },
       "100_plus": {
-        "wallets": 113,
-        "dog": 105886914.0
+        "wallets": 52,
+        "dog": 46269912.0
       }
     }
   },
   "address_type_breakdown": {
     "lost_relaxed": {
-      "p2tr": 5475,
+      "p2tr": 2886,
       "p2pkh": 65,
-      "p2sh": 49,
-      "p2wpkh/p2wsh": 250
+      "p2sh": 49
     },
     "active": {
-      "p2tr": 10785,
+      "p2tr": 13374,
       "p2sh": 324,
-      "p2wpkh/p2wsh": 1877,
+      "p2wpkh/p2wsh": 2127,
       "p2pkh": 144
     }
   },
   "top_20_lost_wallets_by_dog": [
-    {
-      "address": "bc1plsg4xz2jvknf87x0a9tn9rys4u6xpwgh95tglnxd444pn8s0cv2sga0try",
-      "dog": 10677672.0,
-      "funded_txos": 108,
-      "tx_count": 100
-    },
     {
       "address": "bc1phjx6m8qdrmyx5gpjzhhgntgfd92t89pxuhl3uqwvu36zf7xygrrsnswpp0",
       "dog": 8898060.0,
@@ -109,28 +102,10 @@
       "tx_count": 66
     },
     {
-      "address": "bc1pkrntdfdsne8pzktru90vmjgpr83deak0kpfte7ppmdmahy637n6q6cc758",
-      "dog": 7118448.0,
-      "funded_txos": 52,
-      "tx_count": 36
-    },
-    {
-      "address": "bc1ptcv6ar7zulxemt57hvvudgx09ywn9r6qflxkk2tq2apweftvgj3s485rrm",
-      "dog": 7118448.0,
-      "funded_txos": 51,
-      "tx_count": 34
-    },
-    {
       "address": "bc1p04jdwdmz7mffaam3qp64d6hyye34vda4qk6xhx7eprp3y4nvsa9qd0y476",
       "dog": 6228642.0,
       "funded_txos": 31,
       "tx_count": 23
-    },
-    {
-      "address": "bc1pp7aq2cnwck75lylwah44ad3nsru3ng42hw4kc7tp72ha6r06metqysp8gy",
-      "dog": 6228642.0,
-      "funded_txos": 22,
-      "tx_count": 22
     },
     {
       "address": "bc1p7v75kzj8pmwjqj38s93lk6mjsqheq4hv44t58qd68r99dv4sx7pqen72s2",
@@ -155,30 +130,6 @@
       "dog": 5338836.0,
       "funded_txos": 19,
       "tx_count": 14
-    },
-    {
-      "address": "bc1pkv87mwrfrvy5stvl9xgvtmwrx758l6hzsg25smlfhevee6kumxzs5ssc8e",
-      "dog": 5338836.0,
-      "funded_txos": 26,
-      "tx_count": 18
-    },
-    {
-      "address": "bc1pwx8s086wfwplnx5979q0le33k2qjxdquzzgxz5zmtk3l8uqflzyq56esjl",
-      "dog": 5338836.0,
-      "funded_txos": 40,
-      "tx_count": 39
-    },
-    {
-      "address": "bc1pxjqycxfqassx8ssz8qnnv3eawtadjyfadm2jd85kpae9p2u856qsfnrvar",
-      "dog": 5338836.0,
-      "funded_txos": 38,
-      "tx_count": 37
-    },
-    {
-      "address": "bc1pwxf5wzvxwjx5kc4f7yu25uy4hh4q2wvd40gxp9gmcup6mw7ek86swn3rvu",
-      "dog": 4449030.0,
-      "funded_txos": 76,
-      "tx_count": 76
     },
     {
       "address": "bc1p2e3s6ddsv2zmjgnj3vjxqyfltlsqr60ptsafksrwx6w2fx2tnhnsrpkmla",
@@ -209,6 +160,54 @@
       "dog": 3559224.0,
       "funded_txos": 23,
       "tx_count": 23
+    },
+    {
+      "address": "bc1pa93n30fzruqyk5ag4u3hprwl7y4292lj40s34h3rdweg3k7dsp3stjr0q9",
+      "dog": 3559224.0,
+      "funded_txos": 58,
+      "tx_count": 34
+    },
+    {
+      "address": "bc1pgh4jpntlxzmjhap86savrhq8flsjnnmj4ld3cd06hwtfqwvjwn5s4497s8",
+      "dog": 3559224.0,
+      "funded_txos": 13,
+      "tx_count": 12
+    },
+    {
+      "address": "bc1pk3xwep9t0k96w4glxu62z94sx6f9e5x40nv3zt7270qg23xgl0zs46850p",
+      "dog": 3559224.0,
+      "funded_txos": 17,
+      "tx_count": 15
+    },
+    {
+      "address": "bc1p02m4g62vy4ulcf6j6z6hwx9eh0h5grxwgh07c5zyvz4czc0j6hyq8e9qhc",
+      "dog": 2669418.0,
+      "funded_txos": 93,
+      "tx_count": 45
+    },
+    {
+      "address": "bc1p40zjp9ypgx32w674vr6se5y6uezmy2hncerx20h8ud26kjqynpdqa5jdsw",
+      "dog": 2669418.0,
+      "funded_txos": 32,
+      "tx_count": 32
+    },
+    {
+      "address": "bc1p4q8lnww6tl7kzrql7fgetm764x4gyt7pv842w8hd8wwswwzc29ps7t05u4",
+      "dog": 2669418.0,
+      "funded_txos": 19,
+      "tx_count": 17
+    },
+    {
+      "address": "bc1p6hxz95v66dcq6nuvfusv0ws8qdjwc6a4l9tmzy78zu8a7thsjafsev99gk",
+      "dog": 2669418.0,
+      "funded_txos": 25,
+      "tx_count": 25
+    },
+    {
+      "address": "bc1p6nse3sakjfs4q2cvpakud5ya6nkv4g2lyv3p7etyx3adjmnjfs9syxwqe0",
+      "dog": 2669418.0,
+      "funded_txos": 13,
+      "tx_count": 12
     }
   ],
   "top_20_strictly_lost_wallets_by_dog": [
