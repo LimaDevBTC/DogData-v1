@@ -3,7 +3,8 @@
 // Sem `PGLITE` os testes são PULADOS: não valem como aprovados.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { agirChamada, agirMural, feed, historicoChamadas, lerSdp, sondar } from './extra'
+import { agirChamada, agirMural, feed, historicoChamadas, lerSdp, LIMITES_EXTRA, sondar } from './extra'
+import { chaveFreioMural, postWall, type PortaHttp } from './http'
 import { agir, inicio, type PhoneDeps } from './service'
 import { abrirBancoLocal } from './sql-local'
 
@@ -199,6 +200,86 @@ test('mural: responder a um post (um nivel), o feed conta as respostas e o fio a
   assert.ok((await agirMural(deps, BIA, { action: 'delete', id: r1.ok ? r1.id : 0 })).ok)
   const fim = await feed(deps, ANA, { before: null, author: null, thread: idRaiz })
   assert.deepEqual(fim.ok ? fim.posts.map((p) => [p.text, p.replies]).reverse() : [], [['post da ana', 1], ['resposta do caio', 0]])
+  await db.fechar()
+})
+
+test('mural, ritmo: resposta e post do feed tem intervalo e teto do dia cada um (060)', { skip: pular }, async () => {
+  const { db, deps, id } = await cenario()
+  const envelhecer = (tipo: 'resposta' | 'feed', segundos: number) =>
+    db.sql(`update public.dogcity_phone_post set created_at = created_at - make_interval(secs => $2) where author = $1 and (reply_to is null) = $3`, [id.ana, segundos, tipo === 'feed'])
+  const raiz = await agirMural(deps, BIA, { action: 'post', text: 'post da bia' })
+  const idRaiz = raiz.ok ? raiz.id! : 0
+  // a ana publica no feed e responde num fio LOGO em seguida: o post do feed nao segura a resposta
+  assert.ok((await agirMural(deps, ANA, { action: 'post', text: 'post da ana' })).ok)
+  assert.ok((await agirMural(deps, ANA, { action: 'post', text: 'primeira resposta', reply: idRaiz })).ok)
+  // duas respostas coladas: a segunda espera o intervalo curto das respostas, e passa assim que ele vence
+  assert.deepEqual(await agirMural(deps, ANA, { action: 'post', text: 'colada', reply: idRaiz }), { ok: false, why: 'rate' })
+  await envelhecer('resposta', LIMITES_EXTRA.respostaIntervaloS + 1)
+  assert.ok((await agirMural(deps, ANA, { action: 'post', text: 'segunda resposta', reply: idRaiz })).ok)
+  // a resposta de agora nao segura o proximo post do feed: so' o intervalo entre posts do feed conta
+  assert.deepEqual(await agirMural(deps, ANA, { action: 'post', text: 'feed cedo demais' }), { ok: false, why: 'rate' })
+  await envelhecer('feed', LIMITES_EXTRA.postIntervaloS + 1)
+  assert.ok((await agirMural(deps, ANA, { action: 'post', text: 'segundo post da ana' })).ok)
+  assert.ok(LIMITES_EXTRA.respostaIntervaloS <= 3 && LIMITES_EXTRA.postIntervaloS <= 10, 'ninguem espera 20 s para conversar')
+  // o teto do dia das respostas nao gasta o dos posts do feed, e vice-versa
+  await envelhecer('resposta', 3600)
+  await envelhecer('feed', 3600)
+  await db.sql(`insert into public.dogcity_phone_post (author, body, reply_to, created_at) select $1, 'r' || g, $2, now() - interval '2 hours' from generate_series(1, $3) g`, [id.ana, idRaiz, LIMITES_EXTRA.respostasDia])
+  assert.deepEqual(await agirMural(deps, ANA, { action: 'post', text: 'resposta alem do teto', reply: idRaiz }), { ok: false, why: 'cap_day' })
+  assert.ok((await agirMural(deps, ANA, { action: 'post', text: 'o feed segue aberto' })).ok)
+  await db.sql(`insert into public.dogcity_phone_post (author, body, created_at) select $1, 'p' || g, now() - interval '2 hours' from generate_series(1, $2) g`, [id.ana, LIMITES_EXTRA.postsDia])
+  await envelhecer('feed', LIMITES_EXTRA.postIntervaloS + 1)
+  assert.deepEqual(await agirMural(deps, ANA, { action: 'post', text: 'feed alem do teto' }), { ok: false, why: 'cap_day' })
+  // os tetos sao por conta: a bia segue respondendo
+  assert.ok((await agirMural(deps, BIA, { action: 'post', text: 'resposta da bia', reply: idRaiz })).ok)
+  await db.fechar()
+})
+
+test('mural, freio por conta: cada gesto tem a sua chave (curtir nao trava o post que vem em seguida)', { skip: pular }, async () => {
+  const { db, deps } = await cenario()
+  // as chaves, sem banco
+  assert.equal(chaveFreioMural(ANA, { action: 'post', text: 'x', reply: 7 }), `phone-wall:${ANA}:post`)
+  assert.equal(chaveFreioMural(ANA, { action: 'like', id: 7, on: true }), `phone-wall:${ANA}:like:7`)
+  assert.notEqual(chaveFreioMural(ANA, { action: 'like', id: 7 }), chaveFreioMural(ANA, { action: 'like', id: 8 }))
+  assert.equal(chaveFreioMural(ANA, { action: 'delete', id: '9' }), `phone-wall:${ANA}:delete:9`)
+  for (const torto of [{ action: 'like', id: "7:x' or 1=1" }, { action: 'like' }, { action: 'explodir', id: 7 }, {}]) assert.equal(chaveFreioMural(ANA, torto), `phone-wall:${ANA}`)
+  // o freio de verdade tem a forma do de producao: a mesma chave duas vezes dentro da janela e' recusada
+  const vistas = new Map<string, number>()
+  const porta: PortaHttp = {
+    sessao: async (req) => ({ ana: ANA, bia: BIA })[req.headers.get('x-teste') ?? ''] ?? null,
+    freioIp: async () => false,
+    freioConta: async (chave, segundos) => {
+      const agora = Date.now()
+      if (agora - (vistas.get(chave) ?? 0) < segundos * 1000) return true
+      vistas.set(chave, agora)
+      return false
+    },
+    lerCorpo: async (req) => {
+      try {
+        return { ok: true, valor: JSON.parse(await req.text()) }
+      } catch {
+        return { ok: false, status: 400 }
+      }
+    },
+  }
+  const mandar = async (quem: string, corpo: unknown): Promise<[number, Record<string, unknown>]> => {
+    const r = await postWall(new Request('http://x/api/dogcity/phone/wall', { method: 'POST', headers: { 'x-teste': quem, 'content-type': 'application/json' }, body: JSON.stringify(corpo) }), porta, deps)
+    return [r.status, (await r.json()) as Record<string, unknown>]
+  }
+  const [s1, p1] = await mandar('bia', { action: 'post', text: 'Eai guys' })
+  assert.equal(s1, 200)
+  const [s2, p2] = await mandar('bia', { action: 'post', text: 'outro para curtir' })
+  assert.deepEqual([s2, p2.why], [429, 'slow'], 'dois posts no mesmo segundo: o freio do gesto de publicar segura o segundo')
+  // a ana curte o post e responde NA HORA (o caso do print de 04/12): os dois passam
+  assert.equal((await mandar('ana', { action: 'like', id: p1.id, on: true }))[0], 200)
+  assert.equal((await mandar('ana', { action: 'post', text: 'e ai guy do interior', reply: p1.id }))[0], 200)
+  // curtir de novo o MESMO post no mesmo segundo e' pressa; outro post, nao
+  assert.deepEqual((await mandar('ana', { action: 'like', id: p1.id, on: false })).map((v, i) => (i ? (v as Record<string, unknown>).why : v)), [429, 'slow'])
+  const outro = (await feed(deps, ANA, { before: null, author: null })) as { posts: Array<{ id: number }> }
+  assert.equal(outro.posts.length, 1)
+  await db.sql(`insert into public.dogcity_phone_post (author, body) select author, 'mais um' from public.dogcity_phone_post where id = $1`, [p1.id])
+  const idNovo = ((await feed(deps, ANA, { before: null, author: null })) as { posts: Array<{ id: number }> }).posts[0]!.id
+  assert.equal((await mandar('ana', { action: 'like', id: idNovo, on: true }))[0], 200)
   await db.fechar()
 })
 

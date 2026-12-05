@@ -27,8 +27,23 @@ Pendente: aplicar a 046; conta pelo X sem carteira (coluna `x_id` pronta, sem se
   liga para quem (amigos, sem bloqueio; não perturbe e silêncio não tocam e não são revelados a quem liga; ocupado). O áudio é
   ponta a ponta. TURN opcional por `PHONE_TURN_URLS`, `PHONE_TURN_USERNAME`, `PHONE_TURN_CREDENTIAL`.
 - Mural: posts de texto, curtida, denúncia e apagar o próprio; bloqueio some com os posts nos dois sentidos.
+- Ritmo de publicar (migração 060, 04/12/2026): post do feed e resposta num fio são contados à parte. Feed: 5 s entre dois e
+  60 por dia. Resposta: 2 s e 400 por dia (`LIMITES_EXTRA`). O freio por conta de 1 s tem uma chave por gesto
+  (`chaveFreioMural`): curtir não segura o post que vem em seguida. Sem a 060 aplicada o servidor funciona igual, só que o
+  intervalo e o teto ainda somam post e resposta.
 - `/api/dogcity/phone/runes`: as cinco runes do app (ids fixos) no endereço da sessão, pela UniSat. NÃO testada contra a UniSat.
 - Testes: `PGLITE=... npx tsx --test lib/phone/extra.sql.test.ts` (5, com três contas).
+
+## Nome de exibição do Social City (migração 061)
+
+- `nome.ts` e a rota `POST /api/dogcity/phone/name` (`{ name }` escolhe ou troca, `{ action: "remove" }` tira).
+- O nome é texto livre de uma linha, 1 a 30 caracteres, sem `@` e sem sinal de verificado (`rules.ts` `lerNome`). O handle
+  continua sendo a identidade: único, o que a busca usa, sempre ao lado do nome.
+- A primeira escolha é livre. Depois, qualquer troca (inclusive tirar) só passa 14 dias depois da anterior
+  (`LIMITES.nomeDias`); pedir o mesmo nome não conta. A recusa é 409 `name_wait` com `next`, a data em que volta a poder.
+- O cartão (`dogcity_phone_card`) leva `name` para todo mundo. A data da próxima troca (`nameNext`) só sai no `me` do feed.
+  Sem a 061 aplicada o cartão não traz `name` e o jogo não oferece a troca.
+- Testes: `PGLITE=... npx tsx --test lib/phone/nome.sql.test.ts` (5).
 
 ## Fotos da Câmera (migração 048)
 

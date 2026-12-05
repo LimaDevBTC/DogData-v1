@@ -3,6 +3,7 @@
 import { chaveCutucada, lerId, lerIdMensagem, lerMotivo, lerTexto } from './rules'
 import { lerLugar, type Lugar } from './fotos'
 import { cartao, contaDe, type Cartao, type Falha, type PhoneDeps } from './service'
+import { cartaoMeu, type CartaoMeu } from './nome'
 
 export const LIMITES_EXTRA = {
   /** segundos tocando até virar perdida */
@@ -12,9 +13,17 @@ export const LIMITES_EXTRA = {
   /** chamadas iniciadas por hora, por conta */
   chamadasHora: 40,
   sdp: 20_000,
-  postsDia: 30,
-  /** segundos entre dois posts da mesma conta */
-  postIntervaloS: 20,
+  // O ritmo de publicar no Social City (04/12/2026). O post do feed aparece para a cidade inteira: poucos segundos entre
+  // dois e um teto por dia. A resposta num fio é conversa: quase sem espera e com teto alto. Cada tipo é contado à parte
+  // (migração 060); antes eram 20 s e 30 por dia somando tudo, e quem conversava num fio ficava travado.
+  /** posts do feed por dia, por conta */
+  postsDia: 60,
+  /** segundos entre dois posts do feed da mesma conta */
+  postIntervaloS: 5,
+  /** respostas por dia, por conta */
+  respostasDia: 400,
+  /** segundos entre duas respostas da mesma conta */
+  respostaIntervaloS: 2,
   denunciasDia: 10,
   pagina: 20,
 } as const
@@ -176,7 +185,7 @@ function post(v: unknown): Post | null {
 }
 
 /** GET /api/dogcity/phone/wall?before=&author=&thread= (thread = um post e as respostas a ele) */
-export async function feed(deps: PhoneDeps, address: string, q: { before: unknown; author: unknown; thread?: unknown }): Promise<{ ok: true; posts: Post[]; more: boolean; me: Cartao | null } | Falha> {
+export async function feed(deps: PhoneDeps, address: string, q: { before: unknown; author: unknown; thread?: unknown }): Promise<{ ok: true; posts: Post[]; more: boolean; me: CartaoMeu | null } | Falha> {
   const me = await contaDe(deps, address)
   const antes = q.before === null || q.before === undefined || q.before === '' ? null : lerIdMensagem(q.before)
   const autor = q.author === null || q.author === undefined || q.author === '' ? null : lerId(q.author)
@@ -190,7 +199,7 @@ export async function feed(deps: PhoneDeps, address: string, q: { before: unknow
     const p = post(b)
     return p ? [p] : []
   })
-  return { ok: true, posts: todos.slice(0, LIMITES_EXTRA.pagina), more: todos.length > LIMITES_EXTRA.pagina, me: cartao(eu) }
+  return { ok: true, posts: todos.slice(0, LIMITES_EXTRA.pagina), more: todos.length > LIMITES_EXTRA.pagina, me: cartaoMeu(eu) }
 }
 
 /** POST /api/dogcity/phone/wall { action: post | like | delete | report } */
@@ -205,7 +214,7 @@ export async function agirMural(deps: PhoneDeps, address: string, corpo: Record<
     // `reply` = o post do feed a que este responde (opcional)
     const resposta = corpo.reply === null || corpo.reply === undefined ? null : lerIdMensagem(corpo.reply)
     if (corpo.reply !== null && corpo.reply !== undefined && !resposta) return { ok: false, why: 'invalid_id' }
-    const r = obj(await deps.rpc('dogcity_phone_post_add', { p_me: me, p_body: t.ok ? t.texto : '', p_cap_day: LIMITES_EXTRA.postsDia, p_gap_s: LIMITES_EXTRA.postIntervaloS, p_reply: resposta, p_photo: foto }))
+    const r = obj(await deps.rpc('dogcity_phone_post_add', { p_me: me, p_body: t.ok ? t.texto : '', p_cap_day: resposta ? LIMITES_EXTRA.respostasDia : LIMITES_EXTRA.postsDia, p_gap_s: resposta ? LIMITES_EXTRA.respostaIntervaloS : LIMITES_EXTRA.postIntervaloS, p_reply: resposta, p_photo: foto }))
     const id = lerIdMensagem(r?.id)
     if (r?.status !== 'ok' || !id) return { ok: false, why: r?.status === 'no_handle' || r?.status === 'rate' || r?.status === 'cap_day' || r?.status === 'not_found' || r?.status === 'empty' ? r.status : r?.status === 'no_photo' ? 'not_found' : 'failed' }
     return { ok: true, id }
