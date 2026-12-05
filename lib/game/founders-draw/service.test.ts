@@ -28,7 +28,7 @@ test('a resposta usa fetch injetado, apura vencedores e anexa @handle quando exi
   const body = await foundersDraw({
     seedHeight: 972_999,
     fetchImpl,
-    now: () => new Date('2026-12-08T03:00:01Z'),
+    now: () => new Date('2026-12-07T03:00:01Z'),
     handles: async (addresses) => new Map([[addresses[0], 'alice']]),
   })
 
@@ -39,7 +39,7 @@ test('a resposta usa fetch injetado, apura vencedores e anexa @handle quando exi
   assert.equal(body.winners?.length, 4)
   assert.equal(body.winners?.[0].handle, '@alice')
   assert.equal(body.winners?.[1].handle, null)
-  assert.equal(body.now, '2026-12-08T03:00:01.000Z')
+  assert.equal(body.now, '2026-12-07T03:00:01.000Z')
 })
 
 test('sem altura anunciada não consulta fonte e mantém hash e vencedores nulos', async () => {
