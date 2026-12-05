@@ -1297,7 +1297,7 @@ export default function DogCityDocsPage() {
               <Sub>The Founders&apos; draw</Sub>
               <P className="mt-3">
                 One draw, among the 138 Founders on the list inscribed at block 972,336, live inside
-                The Sphere on Sunday, December 7, 2026 at 10 PM ET. Prizes, in the order they are drawn:
+                The Sphere on Sunday, December 6, 2026 at 10 PM ET. Prizes, in the order they are drawn:
                 a DOG MOTORS supercar of the winner&apos;s choice, delivered to their garage in the game; a custom building, the
                 Patron privilege granted to a winner at any rung; a black Cyber $DOG, the Patron car,
                 granted to a winner at any rung; and a Runestone, offered by Vincent of Cryptolution
