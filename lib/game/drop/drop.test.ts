@@ -84,19 +84,19 @@ test('lugar: o HMAC é uniforme (10 mil slots numa lista de ~180 pontos, nenhum 
   assert.ok(Math.min(...baldes) > 0)
 })
 
-test('pontos.json: 300..600 pontos espalhados no raio de 2,5 km, com terra e água marcadas', () => {
+test('pontos.json: 500..1200 pontos espalhados no raio de 5 km, com terra e água marcadas', () => {
   const pts = JSON.parse(readFileSync(join(__dirname, 'pontos.json'), 'utf8')) as Array<{ x: number; z: number; agua?: true }>
-  assert.ok(pts.length >= 300 && pts.length <= 600, `${pts.length} pontos`)
+  assert.ok(pts.length >= 500 && pts.length <= 1200, `${pts.length} pontos`)
   let naAgua = 0
   for (const p of pts) {
     const r = Math.hypot(p.x, p.z)
-    assert.ok(r <= 2500, `ponto fora do raio: ${p.x},${p.z} (r ${r})`)
+    assert.ok(r <= 5000, `ponto fora do raio: ${p.x},${p.z} (r ${r})`)
     assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z))
     assert.ok(p.agua === undefined || p.agua === true)
     if (p.agua) naAgua++
   }
   assert.ok(naAgua > 0 && naAgua < pts.length, `${naAgua} pontos na água`)
-  assert.ok(pts.some((p) => p.x < -1500) && pts.some((p) => p.x > 1500))
+  assert.ok(pts.some((p) => p.x < -4000) && pts.some((p) => p.x > 4000))
   assert.ok(pts.some((p) => p.z < -1500) && pts.some((p) => p.z > 1500))
   for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
     assert.ok(Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z) >= 204.8, 'malha perdeu o espaçamento')
