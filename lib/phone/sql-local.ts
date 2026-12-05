@@ -34,6 +34,7 @@ export async function abrirBancoLocal(caminhoPglite: string): Promise<BancoLocal
   await db.exec(readFileSync(join(AQUI, '..', '..', 'supabase', 'migrations', '049_dogcity_phone_avatar.sql'), 'utf8'))
   await db.exec(readFileSync(join(AQUI, '..', '..', 'supabase', 'migrations', '054_dogcity_phone_photo_place.sql'), 'utf8'))
   await db.exec(readFileSync(join(AQUI, '..', '..', 'supabase', 'migrations', '060_dogcity_phone_post_ritmo.sql'), 'utf8'))
+  await db.exec(readFileSync(join(AQUI, '..', '..', 'supabase', 'migrations', '061_dogcity_phone_display_name.sql'), 'utf8'))
   return {
     async rpc(fn, args) {
       if (!/^dogcity_phone_[a-z_]+$/.test(fn)) throw new Error(`rpc: ${fn}`)

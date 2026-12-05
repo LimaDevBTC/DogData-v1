@@ -19,6 +19,10 @@ export const LIMITES = {
   /** denúncias por dia */
   denunciasDia: 5,
   motivo: 300,
+  /** caracteres do nome de exibição do Social City (o mesmo CHECK da 061) */
+  nome: 30,
+  /** dias entre duas trocas do nome de exibição */
+  nomeDias: 14,
 } as const
 
 const HANDLE = /^[a-z0-9_]{3,15}$/
@@ -70,6 +74,33 @@ export function lerTexto(v: unknown): TextoLido {
   if (n === 0) return { ok: false, why: 'empty' }
   if (n > LIMITES.texto) return { ok: false, why: 'too_long' }
   return { ok: true, texto: s }
+}
+
+// o "@" e os sinais de verificado: um nome não pode se passar por outro handle nem por um selo que o Social City não tem
+const NOME_PROIBIDO = /[@\uFF20\uFE6B\u2611\u2705\u2713\u2714\u{1F5F8}\u{1F5F9}]/u
+
+export type NomeLido = { ok: true; nome: string } | { ok: false; why: 'name_empty' | 'name_long' | 'invalid_name' }
+
+/**
+ * O nome de exibição do Social City: NFC, uma linha só, sem controle nem invisível, espaços juntados, 1 a 30 caracteres,
+ * sem "@" e sem sinal de verificado. É texto livre (maiúsculas, acento, emoji): o que identifica a conta é o @handle.
+ */
+export function lerNome(v: unknown): NomeLido {
+  if (typeof v !== 'string') return { ok: false, why: 'invalid_name' }
+  if (v.length > LIMITES.nome * 8) return { ok: false, why: 'name_long' }
+  let s: string
+  try {
+    s = v.normalize('NFC')
+  } catch {
+    return { ok: false, why: 'invalid_name' }
+  }
+  s = s.replace(PROIBIDOS, '').replace(/\s+/g, ' ').trim()
+  if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s)) return { ok: false, why: 'invalid_name' }
+  if (NOME_PROIBIDO.test(s)) return { ok: false, why: 'invalid_name' }
+  const n = [...s].length
+  if (n === 0) return { ok: false, why: 'name_empty' }
+  if (n > LIMITES.nome) return { ok: false, why: 'name_long' }
+  return { ok: true, nome: s }
 }
 
 export function lerMotivo(v: unknown): string {

@@ -3,6 +3,7 @@
 import { chaveCutucada, lerId, lerIdMensagem, lerMotivo, lerTexto } from './rules'
 import { lerLugar, type Lugar } from './fotos'
 import { cartao, contaDe, type Cartao, type Falha, type PhoneDeps } from './service'
+import { cartaoMeu, type CartaoMeu } from './nome'
 
 export const LIMITES_EXTRA = {
   /** segundos tocando até virar perdida */
@@ -184,7 +185,7 @@ function post(v: unknown): Post | null {
 }
 
 /** GET /api/dogcity/phone/wall?before=&author=&thread= (thread = um post e as respostas a ele) */
-export async function feed(deps: PhoneDeps, address: string, q: { before: unknown; author: unknown; thread?: unknown }): Promise<{ ok: true; posts: Post[]; more: boolean; me: Cartao | null } | Falha> {
+export async function feed(deps: PhoneDeps, address: string, q: { before: unknown; author: unknown; thread?: unknown }): Promise<{ ok: true; posts: Post[]; more: boolean; me: CartaoMeu | null } | Falha> {
   const me = await contaDe(deps, address)
   const antes = q.before === null || q.before === undefined || q.before === '' ? null : lerIdMensagem(q.before)
   const autor = q.author === null || q.author === undefined || q.author === '' ? null : lerId(q.author)
@@ -198,7 +199,7 @@ export async function feed(deps: PhoneDeps, address: string, q: { before: unknow
     const p = post(b)
     return p ? [p] : []
   })
-  return { ok: true, posts: todos.slice(0, LIMITES_EXTRA.pagina), more: todos.length > LIMITES_EXTRA.pagina, me: cartao(eu) }
+  return { ok: true, posts: todos.slice(0, LIMITES_EXTRA.pagina), more: todos.length > LIMITES_EXTRA.pagina, me: cartaoMeu(eu) }
 }
 
 /** POST /api/dogcity/phone/wall { action: post | like | delete | report } */

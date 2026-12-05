@@ -26,6 +26,8 @@ export interface Cartao {
   avatar: string | null
   /** a foto de perfil do Social City (id em dogcity_phone_photo, migracao 049), ou null */
   photo: number | null
+  /** o nome de exibição do Social City (migração 061), ou null = a conta usa o handle. Ausente = banco ainda sem a 061 */
+  name?: string | null
 }
 
 export interface Mensagem {
@@ -43,7 +45,9 @@ export function cartao(v: unknown): Cartao | null {
   const id = lerId(o?.id)
   if (!o || !id) return null
   const foto = typeof o.photo === 'number' && Number.isSafeInteger(o.photo) && o.photo > 0 ? o.photo : null
-  return { id, handle: lerHandle(o.handle), avatar: typeof o.avatar === 'string' && /^[0-9a-f]{64}i\d{1,5}$/i.test(o.avatar) ? o.avatar.toLowerCase() : null, photo: foto }
+  // o nome só sai quando o cartão do banco já o traz (061 aplicada): é por esse campo que o jogo sabe que pode oferecer a troca
+  const nome = typeof o.name === 'string' && o.name.length > 0 && [...o.name].length <= LIMITES.nome ? o.name : null
+  return { id, handle: lerHandle(o.handle), avatar: typeof o.avatar === 'string' && /^[0-9a-f]{64}i\d{1,5}$/i.test(o.avatar) ? o.avatar.toLowerCase() : null, photo: foto, ...('name' in o ? { name: nome } : {}) }
 }
 
 function mensagem(v: unknown, me: string): Mensagem | null {

@@ -8,6 +8,7 @@
 //   - só JSON, com teto em bytes; freio por IP e por conta; nada de cache (dado de uma pessoa).
 import { agirChamada, agirMural, feed, historicoChamadas, sondar } from './extra'
 import { apagarFoto, guardarFoto, lerFoto, lerLugar, LIMITES_FOTO, listarFotos, tirarAvatar, trocarAvatar, type Armazem } from './fotos'
+import { trocarNome } from './nome'
 import { lerIdMensagem } from './rules'
 import { agir, buscar, contar, enviar, historico, inicio, ler, SemTabela, type PhoneDeps } from './service'
 
@@ -26,7 +27,7 @@ export interface PortaHttp {
 const NO_STORE = { 'Cache-Control': 'no-store' }
 export const TETO_CORPO = 4096
 export const TETO_CORPO_CHAMADA = 24_000
-export const TETOS_IP = { inicio: 60, busca: 20, acao: 30, historico: 60, envio: 60, chamada: 120, mural: 120, fotos: 40, foto: 240, avatar: 20 } as const
+export const TETOS_IP = { inicio: 60, busca: 20, acao: 30, historico: 60, envio: 60, chamada: 120, mural: 120, fotos: 40, foto: 240, avatar: 20, nome: 20 } as const
 
 const json = (corpo: unknown, status = 200, extra: Record<string, string> = {}): Response =>
   Response.json(corpo, { status, headers: { ...NO_STORE, ...extra } })
@@ -59,6 +60,10 @@ export const MSG: Record<string, [number, string]> = {
   bad_size: [422, 'This photo has an invalid size.'],
   cap_total: [409, 'Your gallery is full. Delete some photos first.'],
   no_storage: [503, 'Photos are not open yet.'],
+  name_wait: [409, 'You can change your name once every 14 days.'],
+  name_empty: [422, 'Type a name first.'],
+  name_long: [422, 'Names can be up to 30 characters.'],
+  invalid_name: [422, 'This name has characters that cannot be used.'],
 }
 
 function recusa(why: string): Response {
@@ -313,5 +318,26 @@ export function postAvatar(req: Request, porta: PortaHttp, deps: PhoneDeps, arm:
     if (!bytes) return recusa('too_big')
     const r = await trocarAvatar(deps, arm, conta, bytes)
     return r.ok ? json(r) : recusa(r.why)
+  })
+}
+
+/**
+ * POST /api/dogcity/phone/name { name } | { action: remove }: o nome de exibição do Social City (migração 061). A primeira
+ * escolha é livre; depois, uma troca a cada 14 dias. A recusa por tempo é 409 (não 429: não é pressa) e leva `next`, a data
+ * em que a troca volta a ser aceita.
+ */
+export function postName(req: Request, porta: PortaHttp, deps: PhoneDeps): Promise<Response> {
+  return protegido(async () => {
+    if (!ehJson(req)) return erro(415, 'Send JSON.', 'not_json')
+    const conta = await entrada(req, porta, 'nome')
+    if (typeof conta !== 'string') return conta
+    if (await porta.freioConta(`phone-name:${conta}`, 2)) return erro(429, 'Slow down, try again in a moment.', 'slow')
+    const corpo = await porta.lerCorpo(req, TETO_CORPO)
+    const b = corpo.ok ? objeto(corpo.valor) : null
+    if (!b) return erro(corpo.ok ? 400 : corpo.status, 'Invalid request.', 'invalid')
+    const r = await trocarNome(deps, conta, b)
+    if (r.ok) return json(r)
+    if (r.why === 'name_wait') return json({ error: MSG.name_wait![1], why: 'name_wait', next: r.next ?? null }, 409)
+    return recusa(r.why)
   })
 }

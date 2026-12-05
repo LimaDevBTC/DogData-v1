@@ -34,6 +34,17 @@ Pendente: aplicar a 046; conta pelo X sem carteira (coluna `x_id` pronta, sem se
 - `/api/dogcity/phone/runes`: as cinco runes do app (ids fixos) no endereço da sessão, pela UniSat. NÃO testada contra a UniSat.
 - Testes: `PGLITE=... npx tsx --test lib/phone/extra.sql.test.ts` (5, com três contas).
 
+## Nome de exibição do Social City (migração 061)
+
+- `nome.ts` e a rota `POST /api/dogcity/phone/name` (`{ name }` escolhe ou troca, `{ action: "remove" }` tira).
+- O nome é texto livre de uma linha, 1 a 30 caracteres, sem `@` e sem sinal de verificado (`rules.ts` `lerNome`). O handle
+  continua sendo a identidade: único, o que a busca usa, sempre ao lado do nome.
+- A primeira escolha é livre. Depois, qualquer troca (inclusive tirar) só passa 14 dias depois da anterior
+  (`LIMITES.nomeDias`); pedir o mesmo nome não conta. A recusa é 409 `name_wait` com `next`, a data em que volta a poder.
+- O cartão (`dogcity_phone_card`) leva `name` para todo mundo. A data da próxima troca (`nameNext`) só sai no `me` do feed.
+  Sem a 061 aplicada o cartão não traz `name` e o jogo não oferece a troca.
+- Testes: `PGLITE=... npx tsx --test lib/phone/nome.sql.test.ts` (5).
+
 ## Fotos da Câmera (migração 048)
 
 A Câmera do DOG Phone tira fotos de quadros do jogo (frente e selfie do $DOG). O registro fica em `dogcity_phone_photo`;
