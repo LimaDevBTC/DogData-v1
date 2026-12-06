@@ -6,7 +6,7 @@ import { WalletProvider } from '@/contexts/WalletContext'
 import { DonateProvider } from '@/components/donate/donate-modal'
 import { AnalyticsTracker } from '@/components/analytics-tracker'
 import { RouteMemory } from '@/components/route-memory'
-import { OG_URL, OG_ALT, OG_IMAGE } from '@/lib/og'
+import { OG_DOGDATA_IMAGE, OG_DOGDATA_URL } from '@/lib/og'
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
@@ -57,7 +57,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: 'DOG DATA \u2014 Real-time DOG\u2022GO\u2022TO\u2022THE\u2022MOON Rune Data API & Explorer',
+  title: 'DOG DATA \u00b7 Powering DogCity. Real-time DOG\u2022GO\u2022TO\u2022THE\u2022MOON rune data and explorer',
   description:
     "The world's most comprehensive data platform for DOG rune on Bitcoin L1. " +
     '89,000+ holders, 250,000+ UTXOs, forensic behavioral analysis, multi-exchange pricing. ' +
@@ -81,29 +81,21 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: 'DOG DATA API \u2014 89K+ Holders | 35 Endpoints | AI Agent Ready',
+    title: 'DOG DATA \u00b7 Powering DogCity',
     description:
-      'Real-time DOG\u2022GO\u2022TO\u2022THE\u2022MOON rune data for AI agents and trading bots. ' +
-      'REST API, MCP Server, SSE events. Forensic analysis, multi-exchange pricing, on-chain metrics.',
+      'The on-chain engine behind DogCity: DOG\u2022GO\u2022TO\u2022THE\u2022MOON rune data, holders and explorer, ' +
+      'from our own Bitcoin Core and Ord nodes.',
     type: 'website',
     locale: 'en_US',
     siteName: 'DOG DATA',
-    images: [
-      {
-        url: OG_URL,
-        width: 1200,
-        height: 630,
-        alt: 'DOG DATA \u2014 The world\'s most comprehensive DOG rune data platform',
-      },
-    ],
+    images: [OG_DOGDATA_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'DOG DATA API \u2014 Real-time DOG Rune Data for AI Agents',
+    title: 'DOG DATA \u00b7 Powering DogCity',
     description:
-      '89K+ holders, 35 API endpoints, MCP Server, SSE events. ' +
-      'Forensic analysis & Diamond Score. Bitcoin Core + Ord powered.',
-    images: [OG_URL],
+      'The on-chain engine behind DogCity: DOG rune data, holders and explorer, from our own Bitcoin Core and Ord nodes.',
+    images: [OG_DOGDATA_URL],
   },
 }
 
