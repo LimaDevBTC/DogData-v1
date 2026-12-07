@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from "react"
 import { setMotionPref } from "../motion-pref"
 import { FaviconMark, TextLink, Wordmark, WORDMARK_RATIO, useReduced } from "./ui"
 import type { CountdownState } from "./mint-state"
-import { CITY_URL, MINT_HOST, MINT_URL } from "./mint-state"
+import { CITY_URL, DOGDATA_URL, MINT_HOST, MINT_URL } from "./mint-state"
 
 const DRAWER_LINKS: { label: string; href: string; note?: string }[] = [
   // 22/10/2026 (fundador): o jogo e o mint têm de estar a um toque, em qualquer ponto da página
@@ -33,8 +33,8 @@ const DRAWER_LINKS: { label: string; href: string; note?: string }[] = [
   { label: "DOG Motors", href: "/dogcity/motors", note: "The dealership, 16 cars" },
   { label: "Docs", href: "/dogcity/docs" },
   { label: "Atlas", href: "/dogcity/atlas" },
-  // a raiz do DogData: a landing grava `dogdata-session`, então "/" não manda de volta para cá
-  { label: "DogData", href: "/", note: "Holders, charts, live data" },
+  // o DogData no domínio dele (desde 22/10 o "/" do dogcity.space é esta landing)
+  { label: "DogData", href: DOGDATA_URL, note: "Holders, charts, live data" },
 ]
 
 export function MotionSwitch({ className = "" }: { className?: string }) {
@@ -120,7 +120,7 @@ export function Nav({
           <a href={CITY_URL} className={`dc-btn dc-btn-line dc-btn-sm max-lg:!h-9 max-lg:!px-3 max-lg:!text-[11px] max-lg:!tracking-[0.12em] ${solid ? "" : "dc-halo"}`}>Play</a>
           {/* a porta para o DogData: sempre na barra do desktop, no tom do "Menu" (no celular, na gaveta) */}
           <a
-            href="/"
+            href={DOGDATA_URL}
             className={`hidden lg:inline-flex h-10 items-center px-1 dc-label !text-[11px] text-dc-snow hover:text-dc-hot transition-colors ${solid ? "" : "dc-halo"}`}
           >
             DogData
@@ -259,7 +259,7 @@ export function Footer({ base = "" }: { base?: string } = {}) {
             { label: "Docs", href: "/dogcity/docs" },
             { label: MINT_HOST, href: MINT_URL },
           ]} />
-          <FooterCol title="DogData" links={[{ label: "dogcity.space", href: "/" }]} />
+          <FooterCol title="DogData" links={[{ label: "dogdata.xyz", href: DOGDATA_URL }]} />
         </div>
         <div className="mt-12 flex flex-col-reverse gap-6 lg:flex-row lg:items-center lg:justify-between border-t border-dc-snow/[0.12] pt-6">
           <p className="dc-label text-dc-dusty">
@@ -267,7 +267,7 @@ export function Footer({ base = "" }: { base?: string } = {}) {
           </p>
           <div className="flex items-center justify-between gap-8">
             <MotionSwitch />
-            <p className="dc-label text-dc-dusty">Built by <TextLink href="/" className="text-dc-snow">DogData</TextLink></p>
+            <p className="dc-label text-dc-dusty">Built by <TextLink href={DOGDATA_URL} className="text-dc-snow">DogData</TextLink></p>
           </div>
         </div>
       </div>
