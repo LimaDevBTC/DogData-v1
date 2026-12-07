@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from "react"
 import { useWallet } from "@/contexts/WalletContext"
 import { FaviconMark, MotionScope, TextLink, Wordmark } from "../landing/ui"
 import { MotionSwitch } from "../landing/chrome"
-import { CITY_URL, MINT_HOST, MINT_URL } from "../landing/mint-state"
+import { CITY_URL, DOGDATA_URL, MINT_HOST, MINT_URL } from "../landing/mint-state"
 import type { DcShowroomState } from "./quote"
 import Hero from "./hero"
 import Place from "./place"
@@ -120,7 +120,7 @@ function Footer() {
           <FooterCol title="DOG MOTORS" links={[{ label: "The place", href: "#place" }, { label: "The cars", href: "#cars" }, { label: "How to buy", href: "#buy" }]} />
           <FooterCol title="City" links={[{ label: "DogCity", href: "/dogcity" }, { label: "Play DogCity", href: CITY_URL }, { label: "Atlas", href: "/dogcity/atlas" }]} />
           <FooterCol title="Mint" links={[{ label: "Docs", href: "/dogcity/docs" }, { label: MINT_HOST, href: MINT_URL }]} />
-          <FooterCol title="DogData" links={[{ label: "dogcity.space", href: "/" }]} />
+          <FooterCol title="DogData" links={[{ label: "dogdata.xyz", href: DOGDATA_URL }]} />
         </div>
         <div className="mt-12 border-t border-dc-snow/[0.12] pt-6">
           <p className="font-mono text-[10px] leading-[17px] text-dc-dusty">
@@ -143,7 +143,7 @@ function Footer() {
           </p>
         </div>
         <div className="mt-8 flex flex-col-reverse gap-6 border-t border-dc-snow/[0.12] pt-6 dk:flex-row dk:items-center dk:justify-between">
-          <p className="dc-label text-dc-dusty">Built by <TextLink href="/" className="text-dc-snow">DogData</TextLink></p>
+          <p className="dc-label text-dc-dusty">Built by <TextLink href={DOGDATA_URL} className="text-dc-snow">DogData</TextLink></p>
           <MotionSwitch />
         </div>
       </div>

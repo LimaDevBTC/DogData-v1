@@ -35,6 +35,8 @@ export const PUBLIC_COUNT_MIN = 5_000
 /** confirmações de B antes de o calendário valer (estado B0 até lá) */
 export const B_CONFIRMATIONS = 6
 export const MINT_URL = "https://mint.dogcity.space"
+// o DogData mora no dogdata.xyz: desde 22/10 a raiz do dogcity.space e' a landing, entao "/" so' recarregava a landing
+export const DOGDATA_URL = "https://www.dogdata.xyz"
 export const MINT_HOST = "mint.dogcity.space"
 // o jogo mora em play.dogcity.space desde 22/10/2026; dogcity.space e' a landing
 export const CITY_URL = "https://play.dogcity.space"
