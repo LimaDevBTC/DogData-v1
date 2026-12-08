@@ -24,6 +24,8 @@ import {
   solicitar,
   video,
   visao,
+  xInicio,
+  xRetorno,
   type AdminDeps,
   type CitizenDeps,
 } from './service'
@@ -82,6 +84,15 @@ export const MSG: Record<string, [number, string]> = {
   holder_below_minimum: [409, 'This wallet is below the minimum DOG balance of the campaign rules.'],
   invalid_text: [422, 'Write between 10 and 1,500 characters.'],
   unknown_action: [422, 'Unknown action.'],
+  x_unavailable: [503, 'Sign in with X is not available right now.'],
+  x_denied: [409, 'The X sign-in was cancelled.'],
+  x_failed: [502, 'X did not confirm your account. Try again in a moment.'],
+  x_in_use: [409, 'This X account is already linked to another citizen.'],
+  x_already_linked: [409, 'Your citizen record is already linked to a different X account.'],
+  x_too_new: [409, 'This X account is too new for the campaign rules.'],
+  x_few_followers: [409, 'This X account has fewer followers than the campaign rules ask for.'],
+  x_few_posts: [409, 'This X account has fewer posts than the campaign rules ask for.'],
+  x_not_linked: [409, 'Link your X account first.'],
 }
 function recusa(why: string, extra?: Record<string, unknown>): Response {
   const [s, m] = MSG[why] ?? [503, 'Something went wrong. Try again in a moment.']
@@ -205,6 +216,54 @@ export function reproducao(req: Request, d: CitizenDeps, porta: PortaHttp): Prom
     if (e.corpo.action === 'beat' && (await porta.freioConta(`citizen-video:${e.conta}`, 2))) return recusa('rate')
     return resposta(await video(d, e.conta, e.corpo))
   })
+}
+
+// ── a conta do X (migração 064) ──────────────────────────────────────────────────────────────────────────────────
+// As duas rotas são navegação de página (uma aba aberta pelo jogo, e a volta do X), não fetch: respondem com redirecionamento
+// ou uma página curta, nunca JSON. A volta vem de x.com (`sec-fetch-site: cross-site` é o normal aqui); o que a protege é o
+// `state` preso ao cidadão da SESSÃO (cookie SameSite=Lax, que vai junto na navegação de volta), usado uma vez e no prazo.
+const esc = (t: string): string => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+function pagina(titulo: string, texto: string, status: number): Response {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(titulo)}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0f12;color:#ece6da;font:16px/1.5 system-ui,sans-serif}main{max-width:420px;padding:32px;text-align:center}h1{font-size:20px;letter-spacing:.04em;margin:0 0 12px;color:#f7931a}p{margin:0;color:#c9c2b4}</style></head><body><main><h1>${esc(titulo)}</h1><p>${esc(texto)}</p></main></body></html>`
+  return new Response(html, { status, headers: { ...NO_STORE, 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" } })
+}
+const paginaRecusa = (why: string): Response => {
+  const [s, m] = MSG[why] ?? [503, 'Something went wrong. Try again in a moment.']
+  return pagina('DOG Citizen', `${m} You can close this tab and go back to the game.`, s)
+}
+
+/** o que `protegido` devolve em JSON (a 064 sem aplicar, uma falha) vira a página com a mesma mensagem */
+async function comoPagina(resp: Response): Promise<Response> {
+  if (!resp.headers.get('content-type')?.includes('json')) return resp
+  const j = (await resp.json().catch(() => ({}))) as { why?: unknown }
+  return paginaRecusa(typeof j.why === 'string' ? j.why : 'failed')
+}
+
+/** GET /api/dogcity/citizen/x/start: o jogo abre numa aba; com o cidadão da sessão, vai para a autorização do X */
+export function xComecar(req: Request, d: CitizenDeps, porta: PortaHttp): Promise<Response> {
+  return protegido(async () => {
+    if (ehCrossSite(req)) return pagina('DOG Citizen', 'Open this from inside the game.', 403)
+    if (await porta.freioIp(req, 'citizen-x', TETOS_IP.carteira)) return paginaRecusa('rate')
+    const conta = await porta.sessao(req)
+    if (!conta) return pagina('DOG Citizen', 'Connect your wallet in the game first, then try again.', 401)
+    if (await porta.freioConta(`citizen-x:${conta}`, 3)) return paginaRecusa('rate')
+    const r = await xInicio(d, conta)
+    if (!r.ok) return paginaRecusa(r.why)
+    return new Response(null, { status: 302, headers: { ...NO_STORE, Location: r.url, 'Referrer-Policy': 'no-referrer' } })
+  }).then(comoPagina)
+}
+
+/** GET /api/dogcity/citizen/x/callback?code&state (ou ?error): a volta do X */
+export function xVoltar(req: Request, d: CitizenDeps, porta: PortaHttp): Promise<Response> {
+  return protegido(async () => {
+    if (await porta.freioIp(req, 'citizen-x', TETOS_IP.carteira)) return paginaRecusa('rate')
+    const conta = await porta.sessao(req)
+    if (!conta) return pagina('DOG Citizen', 'Your game session was not found in this browser. Open the X step again from the game.', 401)
+    const q = new URL(req.url).searchParams
+    const r = await xRetorno(d, conta, { code: q.get('code'), state: q.get('state'), error: q.get('error') })
+    if (!r.ok) return paginaRecusa(r.why)
+    return pagina('X account linked', `@${r.username} is now linked to your DOG Citizen record. You can close this tab and go back to the game.`, 200)
+  }).then(comoPagina)
 }
 
 // ── administração: quem não é admin vê 404 (a sala não se anuncia), como o resto de /api/admin ──────────────────

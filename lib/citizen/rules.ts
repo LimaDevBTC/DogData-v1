@@ -50,6 +50,8 @@ export interface Rules {
   presence: { dwell_s: number; fresh_s: number; max_speed_mps: number; max_gap_s: number }
   video: { min_coverage: number; max_rate: number; beat_max_s: number; resume_s: number; hidden_counts: boolean }
   social: { min_len: number; max_reports: number }
+  /** a conta do X (migração 064): exigida? a conta criada antes de quando, com quantos seguidores e posts no mínimo */
+  x: { required: boolean | null; created_before: string | null; min_followers: number | null; min_posts: number | null }
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -70,7 +72,7 @@ const data = (v: unknown): string | null => (typeof v === 'string' && Number.isF
 /** A configuração conferida. O que não foi decidido (ou veio fora da forma) fica null e aparece em `pendencias`. */
 export function lerRegras(config: unknown): Rules {
   const c = obj(config)
-  const [h, l, li, w, f, s, r, p, pr, v, so] = ['holder', 'land', 'licence', 'campaign_wallet', 'fees', 'selection', 'review', 'payout', 'presence', 'video', 'social'].map((k) => obj(c[k]))
+  const [h, l, li, w, f, s, r, p, pr, v, so, x] = ['holder', 'land', 'licence', 'campaign_wallet', 'fees', 'selection', 'review', 'payout', 'presence', 'video', 'social', 'x'].map((k) => obj(c[k]))
   return {
     starts_at: data(c.starts_at),
     ends_at: data(c.ends_at),
@@ -97,10 +99,11 @@ export function lerRegras(config: unknown): Rules {
       hidden_counts: v!.hidden_counts === true,
     },
     social: { min_len: entre(so!.min_len, 1, 500, 20), max_reports: entre(so!.max_reports, 0, 50, 0) },
+    x: { required: typeof x!.required === 'boolean' ? x!.required : null, created_before: data(x!.created_before), min_followers: int(x!.min_followers, 0), min_posts: int(x!.min_posts, 0) },
   }
 }
 
-/** O que AINDA falta decidir para a campanha abrir. A mesma lista de dogcity_citizen_rules_pending (055), com as missões de vídeo. */
+/** O que AINDA falta decidir para a campanha abrir. A mesma lista de dogcity_citizen_rules_pending (055, refeita na 064), com as missões de vídeo. */
 export function pendencias(rules: Rules, missoes: readonly MissionDef[] = []): string[] {
   const p: string[] = []
   const falta = (nome: string, v: unknown): void => {
@@ -127,6 +130,12 @@ export function pendencias(rules: Rules, missoes: readonly MissionDef[] = []): s
   falta('review.rules_url', rules.review.rules_url)
   falta('payout.confirmations', rules.payout.confirmations)
   falta('payout.postage_sats', rules.payout.postage_sats)
+  falta('x.required', rules.x.required)
+  if (rules.x.required === true) {
+    falta('x.created_before', rules.x.created_before)
+    falta('x.min_followers', rules.x.min_followers)
+    falta('x.min_posts', rules.x.min_posts)
+  }
   if (rules.starts_at && rules.ends_at && Date.parse(rules.ends_at) <= Date.parse(rules.starts_at)) p.push('ends_at.after_starts_at')
   for (const m of missoes) if (m.enabled && m.kind === 'video' && !(m.config.videos ?? []).length) p.push(`mission.${m.id}.videos`)
   return p.sort()

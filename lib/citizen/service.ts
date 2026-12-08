@@ -29,6 +29,7 @@ import {
   type MissionDef,
   type Rules,
 } from './rules'
+import { contaXElegivel, hashEstado, lerRetorno, urlAutorizar, X_TETO_HORA, X_TTL_S, type ContaX } from './x'
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<unknown>
 
@@ -55,6 +56,21 @@ export interface CitizenDeps {
   posse(endereco: string): Promise<Posse | null>
   /** saldo de DOG (inteiro) do endereço no bloco de referência; null = não se sabe. Só usado com holder.required = true */
   saldoDog?(endereco: string, bloco: number): Promise<bigint | null>
+  /** o app do X (migração 064). Sem ele (chaves de ambiente faltando) o login com o X responde 'x_unavailable' */
+  x?: PortaX
+}
+
+/** os pedidos ao X, injetados (deps.ts liga os de verdade; os testes, um X de mentira) */
+export interface PortaX {
+  clientId: string
+  /** a URL de retorno REGISTRADA no app do X (tem de ser idêntica na autorização e na troca do código) */
+  redirect: string
+  /** troca o código pelo token de acesso; null = o X recusou */
+  trocar(codigo: string, verificador: string): Promise<string | null>
+  /** GET /2/users/me com o token; null = resposta fora da forma ou recusa */
+  eu(token: string): Promise<ContaX | null>
+  /** revoga o token (melhor esforço: o servidor não guarda token nenhum) */
+  revogar(token: string): Promise<void>
 }
 
 export type Recusa = { ok: false; why: string; extra?: Record<string, unknown> }
@@ -120,7 +136,12 @@ export interface Visao {
   enabled: boolean
   campaign: Record<string, unknown>
   window: { starts_at: string | null; ends_at: string | null }
-  requirements: { land: LandSource[] | null; licence: LicenceTier[] | null; holder: { required: boolean | null; min_dog: number | null; block: number | null } }
+  requirements: {
+    land: LandSource[] | null
+    licence: LicenceTier[] | null
+    holder: { required: boolean | null; min_dog: number | null; block: number | null }
+    x: { required: boolean | null; created_before: string | null; min_followers: number | null; min_posts: number | null; available: boolean }
+  }
   terms_version: string | null
   rules_url: string | null
   missions: MissaoVista[]
@@ -137,6 +158,8 @@ export interface Visao {
     flags: string[]
     done_count: number
     required_count: number
+    /** a conta do X vinculada (o @), ou null */
+    x: string | null
   }
 }
 
@@ -172,7 +195,13 @@ export async function visao(d: CitizenDeps, endereco: string | null): Promise<Vi
       const a = e.allocation ? obj(e.allocation) : null
       const obrig = s.missions.filter((m) => m.enabled && m.required)
       const feitasObrig = obrig.filter((m) => typeof feitas[m.id] === 'string').length
-      const pronto = feitasObrig === obrig.length && typeof e.payout_address === 'string'
+      const xv = obj(await d.rpc('dogcity_citizen_x_of', { p_citizen: quem.cidadao }).catch((err) => {
+        // a 064 ainda não foi aplicada: a visão segue sem o X (a submissão com x.required recusa no banco do mesmo jeito)
+        if (err instanceof SemTabela) return null
+        throw err
+      }))
+      const xUser = typeof xv.username === 'string' ? xv.username : null
+      const pronto = feitasObrig === obrig.length && typeof e.payout_address === 'string' && (s.rules.x.required !== true || xUser !== null)
       me = {
         citizen: quem.cidadao,
         handle: quem.conta.handle,
@@ -188,6 +217,7 @@ export async function visao(d: CitizenDeps, endereco: string | null): Promise<Vi
         flags: (Array.isArray(e.flags) ? e.flags : []).map(String),
         done_count: feitasObrig,
         required_count: obrig.length,
+        x: xUser,
       }
     }
   }
@@ -196,7 +226,7 @@ export async function visao(d: CitizenDeps, endereco: string | null): Promise<Vi
     enabled: d.enabled,
     campaign: totais,
     window: { starts_at: s.rules.starts_at, ends_at: s.rules.ends_at },
-    requirements: { land: s.rules.land.accept, licence: s.rules.licence.tiers, holder: s.rules.holder },
+    requirements: { land: s.rules.land.accept, licence: s.rules.licence.tiers, holder: s.rules.holder, x: { ...s.rules.x, available: !!d.x } },
     terms_version: s.rules.terms_version,
     rules_url: s.rules.review.rules_url,
     missions: vistaMissoes(s, feitas),
@@ -590,6 +620,8 @@ export async function solicitar(d: CitizenDeps, endereco: string): Promise<{ ok:
   if (!a.posse) return nao('registry_unavailable')
   if (!a.land) return nao('land_not_held')
   if (!a.licence) return nao('licence_not_held')
+  // a conta do X (064): conferida aqui para a mensagem certa; a trava de verdade é a do banco (dogcity_citizen_submit_full)
+  if (s.rules.x.required === true && !obj(await d.rpc('dogcity_citizen_x_of', { p_citizen: quem.cidadao })).username) return nao('x_not_linked')
   if (s.rules.holder.required === true) {
     const saldo = d.saldoDog ? await d.saldoDog(endereco, s.rules.holder.block!).catch(() => null) : null
     await d.rpc('dogcity_citizen_snapshot_add', {
@@ -709,4 +741,53 @@ export async function agirAdmin(d: AdminDeps, admin: string, corpo: unknown): Pr
     default:
       return nao('unknown_action')
   }
+}
+
+// ── a conta do X (migração 064): um cidadão, uma conta do X ──────────────────────────────────────────────────────
+// O fluxo: o jogo abre /api/dogcity/citizen/x/start numa aba; o servidor guarda o hash do `state` e o verificador do PKCE
+// presos ao cidadão da SESSÃO e manda para o X; o X volta em /x/callback com o código; o servidor confere que o `state` é
+// desse mesmo cidadão (uma vez só, no prazo), troca o código, lê a conta, revoga o token, confere a regra e grava o vínculo.
+
+/** começa o login: devolve a URL de autorização do X */
+export async function xInicio(d: CitizenDeps, endereco: string): Promise<{ ok: true; url: string } | Recusa> {
+  const s = await setup(d)
+  if (!s || !aberta(d, s)) return nao('not_open')
+  if (!d.x) return nao('x_unavailable')
+  const quem = await cidadaoDe(d, endereco)
+  if (!quem) return nao('not_enrolled')
+  // 64 hex cada: o `state` (só o hash vai ao banco) e o verificador do PKCE (43 a 128 caracteres seguros de URL)
+  const estado = d.nonce() + d.nonce()
+  const verificador = d.nonce() + d.nonce()
+  const r = obj(await d.rpc('dogcity_citizen_x_oauth_issue', { p_citizen: quem.cidadao, p_state_hash: hashEstado(estado), p_verifier: verificador, p_ttl_s: X_TTL_S, p_cap_hour: X_TETO_HORA }))
+  if (r.ok !== true) return nao(String(r.why ?? 'failed'))
+  return { ok: true, url: urlAutorizar({ clientId: d.x.clientId, redirect: d.x.redirect, estado, verificador }) }
+}
+
+/** a volta do X: confere, lê a conta e grava o vínculo */
+export async function xRetorno(d: CitizenDeps, endereco: string, q: { code?: string | null; state?: string | null; error?: string | null }): Promise<{ ok: true; username: string } | Recusa> {
+  const s = await setup(d)
+  if (!s || !aberta(d, s)) return nao('not_open')
+  if (!d.x) return nao('x_unavailable')
+  const quem = await cidadaoDe(d, endereco)
+  if (!quem) return nao('not_enrolled')
+  const ret = lerRetorno(q)
+  if (!ret.ok) return nao(ret.why)
+  const c = obj(await d.rpc('dogcity_citizen_x_oauth_consume', { p_citizen: quem.cidadao, p_state_hash: hashEstado(ret.estado) }))
+  if (c.ok !== true || typeof c.verifier !== 'string') return nao(String(c.why ?? 'challenge_gone'))
+  const token = await d.x.trocar(ret.codigo, c.verifier).catch(() => null)
+  if (!token) return nao('x_failed')
+  let conta: ContaX | null = null
+  try {
+    conta = await d.x.eu(token).catch(() => null)
+  } finally {
+    await d.x.revogar(token).catch(() => undefined)
+  }
+  if (!conta) return nao('x_failed')
+  const ok = contaXElegivel(conta, s.rules.x)
+  if (!ok.ok) {
+    await d.rpc('dogcity_citizen_log', { p_actor: 'citizen:' + quem.cidadao, p_action: 'x_refused', p_campaign: s.campaign.id, p_subject: quem.cidadao, p_detail: { why: ok.why, username: conta.username, created: conta.criadaEm, followers: conta.seguidores, posts: conta.posts } }).catch(() => undefined)
+    return nao(ok.why, ok.why === 'not_open' ? undefined : { created_before: s.rules.x.created_before, min_followers: s.rules.x.min_followers, min_posts: s.rules.x.min_posts })
+  }
+  const r = obj(await d.rpc('dogcity_citizen_x_link_set', { p_campaign: s.campaign.id, p_citizen: quem.cidadao, p_x_id: conta.id, p_username: conta.username, p_created: conta.criadaEm, p_followers: conta.seguidores, p_posts: conta.posts }))
+  return r.ok === true ? { ok: true, username: String(r.username) } : nao(String(r.why ?? 'failed'))
 }

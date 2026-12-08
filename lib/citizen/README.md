@@ -16,6 +16,7 @@ DOG Citizen), **seleção** entre as vagas e **pagamento**.
 | `payout/bitcoin.ts`, `runestone.ts` | endereço, transação, PSBT sem assinatura; runestone: codificar, decifrar e simular a alocação |
 | `payout/lote.ts`, `verificar.ts` | o construtor do lote e o verificador independente (parte dos bytes) |
 | `payout/node.ts`, `operador.ts` | as portas para Bitcoin Core e ord, a conferência de saúde, e os quatro passos do serviço privado |
+| `supabase/migrations/064_dogcity_citizen_x.sql`, `x.ts` | o login com o X: uma conta do X (pelo id numérico) por cidadão, e a trava no banco que não deixa submeter sem ela quando `x.required` |
 | `scripts/citizen/payout.ts` | a linha de comando do operador (roda ao lado do node; sem chave, sem porta aberta) |
 | `app/admin/citizen/page.tsx` | o painel administrativo (`/admin/citizen`, atrás do portão de `lib/admin/gate.ts`) |
 
@@ -32,6 +33,8 @@ Sessão = cookie `dg_wallet` (a mesma do DOG Phone). Mesma origem, JSON com teto
 | `POST /api/dogcity/citizen/event` | interação (`interact`) e início de player (`play_start`) |
 | `GET /api/dogcity/citizen/link` | o endpoint de saída: registra o clique e redireciona para um link OFICIAL da lista da missão |
 | `POST /api/dogcity/citizen/video` | `start`, `beat`, `finish` da sessão de reprodução |
+| `GET /api/dogcity/citizen/x/start` | abre o login com o X (OAuth 2.0 com PKCE S256): sessão obrigatória, mesma origem, 302 para `x.com` |
+| `GET /api/dogcity/citizen/x/callback` | a volta do X: consome o `state` (uma vez, só do mesmo cidadão), lê a conta, revoga o token e vincula |
 | `GET/POST /api/admin/citizen` | o painel e as ações administrativas (404 para quem não é admin) |
 
 O navegador nunca escreve progresso validado, aprovação, valor, endereço congelado nem estado de pagamento.
@@ -128,8 +131,8 @@ Rune de teste. Nenhum DOG de verdade.
 
 ```
 PGLITE=<.../@electric-sql/pglite/dist/index.js> npx tsx --test \
-  lib/citizen/rules.test.ts lib/citizen/citizen.sql.test.ts \
-  lib/citizen/payout/payout.test.ts lib/citizen/payout/operador.sql.test.ts     # 42 testes
+  lib/citizen/rules.test.ts lib/citizen/x.test.ts lib/citizen/citizen.sql.test.ts \
+  lib/citizen/payout/payout.test.ts lib/citizen/payout/operador.sql.test.ts     # 50 testes
 ```
 
 Sem `PGLITE` os testes de SQL são PULADOS e não valem como aprovados.
@@ -144,7 +147,12 @@ trava `for update` da campanha é o que serializa no Postgres); qualquer coisa e
 1. Decidir cada pendência abaixo e gravar com `rules_set` e `mission_set` (o painel lista o que falta).
 2. Rodar `payout.ts inspect` no node e conferir versões, índices e que `mesma_cadeia.ok` é `true`.
 3. Ensaiar um lote em regtest com `ord` de verdade (etch de uma Rune de teste, `prepare`, assinar, `broadcast`, `monitor`).
-4. Aplicar a 055 no SQL Editor (aditiva; rollback em `055_dogcity_citizen_rollback.sql`, que recusa rodar com dados).
+4. Aplicar a 055 e depois a 064 no SQL Editor (aditivas; rollback em `064_dogcity_citizen_x_rollback.sql` e
+   `055_dogcity_citizen_rollback.sql`, nessa ordem, que recusam rodar com dados).
+4a. Login com o X: no app do X (developer.x.com), OAuth 2.0 ligado, tipo "Web App" (cliente confidencial), callback
+   `https://play.dogcity.space/api/dogcity/citizen/x/callback`; na Vercel `X_CLIENT_ID` e `X_CLIENT_SECRET`
+   (`CITIZEN_X_REDIRECT` só se a volta for outra); crédito na conta da API (sem crédito o X responde 402 e o login falha
+   com `x_failed`, nunca aprova). Sem as chaves o botão responde `x_unavailable`.
 5. Publicar este repositório; depois o jogo (`dogcity-mundo`, `src/cidadao/`).
 6. Carteira da campanha: confirmar o saldo com `payout.ts balance` (1.000.000 DOG confirmados e a reserva de BTC).
 7. `CAMPAIGN_ENABLED=true` e abrir pelo painel. As regras e as missões congelam nessa hora.
@@ -163,6 +171,8 @@ trava `for update` da campanha é o que serializa no Postgres); qualquer coisa e
 | `fees.btc_reserve_sats`, `max_fee_sats_per_batch`, `max_fee_rate` | a reserva em BTC e os tetos de taxa |
 | `payout.postage_sats`, `confirmations` | sats por saída (≥ 546 se houver endereço legado; 330 só com taproot/segwit) e confirmações |
 | `selection.criterion`, `review.contest_days` | o critério final dos 100 e o prazo de contestação |
+| `x.required` | exige a conta do X? Com `true`, uma conta do X por cidadão e os três limites abaixo |
+| `x.created_before`, `x.min_followers`, `x.min_posts` | a conta do X criada antes de quando, com quantos seguidores e quantos posts no mínimo (conferidos uma vez, no vínculo) |
 | `mission.kraken_hq.videos`, `mission.sphere.videos` | o vídeo elegível de cada uma (`id`, `version`, `duration_s`) |
 
 Candidatos de vídeo já servidos pelo jogo: Kraken `kraken_dog_home` (52,8 s, oficial). Sphere: `dog_army` (48,3 s),
