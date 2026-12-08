@@ -102,9 +102,39 @@ const HEADERS_DO_JOGO = ORIGEM_JOGO
     ]
   : []
 
+// ═══════════════════════════════════════════════════════════════════════════
+// A CAIXAFORTE (07/12/2026): dogcity.space/caixaforte
+// ═══════════════════════════════════════════════════════════════════════════
+// Area privada dos dois socios, com login. Mora noutro
+// projeto Vercel do mesmo time, com login proprio; aqui so o encaminhamento,
+// e nenhum dado passa por este repositorio. A env diz onde ela esta (formato
+// `https://host`, sem barra no fim). Sem a env, a rota nao existe (404).
+//   - `beforeFiles`, como o jogo: nenhuma pagina deste app ganha a frente.
+//   - O caminho continua `/caixaforte/...` do outro lado: la tudo mora sob o
+//     mesmo prefixo, entao links, cookie (Path=/caixaforte) e redirecionamentos
+//     funcionam igual pelos dois enderecos.
+//   - O middleware.ts deixa passar: `/caixaforte` nao e atalho do dominio da
+//     cidade e cai no `NextResponse.next()` do fim de `noDominioDaCidade`.
+//   - A resposta de la vem com `Cache-Control: private, no-store`: a borda
+//     daqui nao guarda nada.
+const ORIGEM_CAIXAFORTE = /^https:\/\/[^/]+$/.test(process.env.CAIXAFORTE_ORIGEM || '')
+  ? process.env.CAIXAFORTE_ORIGEM
+  : ''
+const REWRITES_CAIXAFORTE = ORIGEM_CAIXAFORTE
+  ? [
+      { source: '/caixaforte', destination: `${ORIGEM_CAIXAFORTE}/caixaforte` },
+      { source: '/caixaforte/:path*', destination: `${ORIGEM_CAIXAFORTE}/caixaforte/:path*` },
+    ]
+  : []
+
+async function rewritesExternos() {
+  const jogo = ORIGEM_JOGO ? (await rewritesDoJogo()).beforeFiles : []
+  return { beforeFiles: [...jogo, ...REWRITES_CAIXAFORTE] }
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  ...(ORIGEM_JOGO ? { rewrites: rewritesDoJogo } : {}),
+  ...(ORIGEM_JOGO || ORIGEM_CAIXAFORTE ? { rewrites: rewritesExternos } : {}),
   redirects: redirectsDaCidadeAntiga,
   // Um segundo `next dev` (revisao visual, screenshot) nao pode disputar o
   // .next do servidor que ja esta rodando: com NEXT_DIST_DIR ele compila num
