@@ -8,14 +8,14 @@ const T0 = Date.parse('2026-12-01T12:00:00Z')
 
 test('configuração: o que não foi decidido fica pendente, e valor fora da forma não vira decisão', () => {
   const vazio = lerRegras({})
-  assert.equal(pendencias(vazio).length, 17)
+  assert.equal(pendencias(vazio).length, 18)
   assert.equal(naJanela(vazio, T0), false, 'sem datas a campanha nunca está na janela')
   const r = lerRegras({
     starts_at: '2026-12-10T00:00:00Z', ends_at: '2027-01-10T00:00:00Z', terms_version: 'v1',
     holder: { required: true }, land: { accept: ['mint', 'marte'], snapshot_block: 925000 }, licence: { tiers: ['personal'], registry_version: 'r1' },
     campaign_wallet: { address: 'bc1qxyz' }, fees: { btc_reserve_sats: 1, max_fee_sats_per_batch: 1, max_fee_rate: 2.5 },
     selection: { criterion: 'x' }, review: { contest_days: 7, rules_url: 'https://x' }, payout: { confirmations: 0, postage_sats: 546 },
-    video: { min_coverage: 0.1, max_rate: 9 },
+    video: { min_coverage: 0.1, max_rate: 9 }, x: { required: false },
   })
   // holder.required = true pede o saldo mínimo e o bloco; land.accept com valor inválido não vale; 0 confirmações não vale
   assert.deepEqual(pendencias(r), ['holder.block', 'holder.min_dog', 'land.accept', 'payout.confirmations'])

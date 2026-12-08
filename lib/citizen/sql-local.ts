@@ -7,12 +7,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Rpc } from './service'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
-const MIGRACOES = ['046_dogcity_phone.sql', '047_dogcity_phone_calls_wall.sql', '048_dogcity_phone_photos.sql', '049_dogcity_phone_avatar.sql', '054_dogcity_phone_photo_place.sql', '055_dogcity_citizen.sql']
+const MIGRACOES = ['046_dogcity_phone.sql', '047_dogcity_phone_calls_wall.sql', '048_dogcity_phone_photos.sql', '049_dogcity_phone_avatar.sql', '054_dogcity_phone_photo_place.sql', '055_dogcity_citizen.sql', '064_dogcity_citizen_x.sql']
 
 export interface BancoLocal {
   rpc: Rpc
   /** SQL direto (só para o teste arrumar o cenário e conferir as tabelas) */
   sql(texto: string, params?: unknown[]): Promise<Array<Record<string, unknown>>>
+  /** um script inteiro, vários comandos (as migrações de volta) */
+  exec(texto: string): Promise<void>
   fechar(): Promise<void>
 }
 
@@ -56,6 +58,9 @@ export async function abrirBancoLocal(caminhoPglite: string): Promise<BancoLocal
     },
     async sql(texto, params) {
       return (await db.query(texto, params)).rows
+    },
+    async exec(texto) {
+      await db.exec(texto)
     },
     fechar: () => db.close(),
   }

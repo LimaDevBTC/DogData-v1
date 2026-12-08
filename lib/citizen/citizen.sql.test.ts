@@ -7,7 +7,8 @@
 // confere o RESULTADO (100 vagas, 1 em espera, ordem e vagas únicas), não a disputa entre conexões.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { agirAdmin, conferir, contestar, desafio, evento, inscrever, painel, presenca, provar, saida, solicitar, video, visao, type AdminDeps, type Posse } from './service'
+import { agirAdmin, conferir, contestar, desafio, evento, inscrever, painel, presenca, provar, saida, solicitar, video, visao, xInicio, xRetorno, type AdminDeps, type PortaX, type Posse } from './service'
+import type { ContaX } from './x'
 import { abrirBancoLocal, type BancoLocal } from './sql-local'
 
 const PGLITE = process.env.PGLITE
@@ -34,6 +35,7 @@ const REGRAS = {
   presence: { dwell_s: 8, fresh_s: 20, max_speed_mps: 95, max_gap_s: 30 },
   video: { min_coverage: 0.97, max_rate: 1.05, beat_max_s: 15, resume_s: 7200, hidden_counts: false },
   social: { min_len: 20, max_reports: 0 },
+  x: { required: false },
 }
 const ZONA = { bitflow: [-620, 0], kraken_hq: [514.74, 500.56], xverse: [-467.65, -270], the_block: [280, 484.97], vincent_house: [-275, 476.31], cathedral: [0, 620], sphere: [0, -620] } as const
 
@@ -48,7 +50,7 @@ interface Cena {
   pronto(i: number): Promise<string>
 }
 
-async function cena(abrir = true): Promise<Cena> {
+async function cena(abrir = true, regras: Record<string, unknown> = REGRAS, x?: PortaX): Promise<Cena> {
   const db = await abrirBancoLocal(PGLITE!)
   const relogio = { t: Date.parse('2026-12-01T12:00:00Z') }
   const posses = new Map<string, Posse | null>()
@@ -62,10 +64,11 @@ async function cena(abrir = true): Promise<Cena> {
     nonce: () => (++n).toString(16).padStart(32, '0'),
     assinaturaValida: (p) => p.signature === `${ASSINA_OK}:${p.address}` && p.message.includes(`Address: ${p.address}`),
     posse: async (a) => (posses.has(a) ? posses.get(a)! : { lotsFrom: null, lots: [] }),
+    x,
   }
   const admin = (corpo: Record<string, unknown>) => agirAdmin(d, ADMIN, corpo)
   if (abrir) {
-    assert.equal((await admin({ action: 'rules_set', config: REGRAS, note: 'teste' })).ok, true)
+    assert.equal((await admin({ action: 'rules_set', config: regras, note: 'teste' })).ok, true)
     assert.equal((await admin({ action: 'mission_set', mission: 'kraken_hq', config: { zone: { x: 514.74, z: 500.56, r: 110 }, place: 'cinema', videos: [{ id: 'dogHome', version: 1, duration_s: 53 }] } })).ok, true)
     assert.equal((await admin({ action: 'mission_set', mission: 'sphere', config: { zone: { x: 0, z: -620, r: 90 }, place: 'dome', videos: [{ id: 'moon', version: 2, duration_s: 60 }] } })).ok, true)
     assert.deepEqual(await admin({ action: 'campaign_state', to: 'open', reason: 'teste' }), { ok: true, state: 'open' })
@@ -608,5 +611,129 @@ test('a auditoria, as versões de regra, os eventos e as revisões só crescem',
   await assert.rejects(db.sql(`update public.dogcity_citizen_campaign_rule set config = '{}'::jsonb`), /acrescimo/)
   // o teto da campanha é fechado na tabela: 101 x 10.000 não cabe em 1.000.000
   await assert.rejects(db.sql(`update public.dogcity_citizen_campaign set max_slots = 101`), /check/)
+  await db.fechar()
+})
+
+// ── a conta do X (064) ────────────────────────────────────────────────────────────────────────────────────────────
+/** um X de mentira: o código é `cod-<chave>.<enchimento>`; a chave escolhe a conta; registra os tokens revogados */
+function xFalso(contas: Record<string, ContaX>): PortaX & { revogados: string[]; trocas: Array<[string, string]> } {
+  const revogados: string[] = []
+  const trocas: Array<[string, string]> = []
+  return {
+    clientId: 'cliente-teste',
+    redirect: 'https://play.dogcity.space/api/dogcity/citizen/x/callback',
+    revogados,
+    trocas,
+    trocar: async (codigo, verificador) => {
+      trocas.push([codigo, verificador])
+      return codigo.startsWith('cod-') ? `tok-${codigo.slice(4).split('.')[0]}` : null
+    },
+    eu: async (token) => contas[token.slice(4)] ?? null,
+    revogar: async (token) => {
+      revogados.push(token)
+    },
+  }
+}
+const CONTA_VELHA: ContaX = { id: '1111111111', username: 'dogholder', criadaEm: '2021-03-01T00:00:00.000Z', seguidores: 320, posts: 900 }
+const REGRAS_X = { ...REGRAS, x: { required: true, created_before: '2026-11-01T00:00:00Z', min_followers: 25, min_posts: 50 } }
+const estadoDa = (url: string): string => new URL(url).searchParams.get('state')!
+
+test('X: exigido, os três limites viram pendência; sem o X não abre', { skip: pular }, async () => {
+  const { db, admin } = await cena(false)
+  await admin({ action: 'rules_set', config: { ...REGRAS, x: { required: true } } })
+  const r = await admin({ action: 'campaign_state', to: 'open' })
+  assert.equal(r.why, 'pending')
+  for (const p of ['x.created_before', 'x.min_followers', 'x.min_posts']) assert.ok((r.pending as string[]).includes(p), p)
+  await admin({ action: 'rules_set', config: { ...REGRAS, x: undefined } })
+  assert.ok(((await admin({ action: 'campaign_state', to: 'open' })).pending as string[]).includes('x.required'))
+  await db.fechar()
+})
+
+test('X: o login vincula a conta pelo id, o state vale uma vez e só para quem pediu, uma conta do X para um cidadão', { skip: pular }, async () => {
+  const x = xFalso({ a: CONTA_VELHA, b: { ...CONTA_VELHA, username: 'renomeado' }, c: { ...CONTA_VELHA, id: '2222222222', username: 'outra' } })
+  const { db, d, novo } = await cena(true, REGRAS_X, x)
+  const ana = await novo(1)
+  const bia = await novo(2)
+  // sem o app do X configurado: indisponível, nunca aprova no escuro
+  assert.deepEqual(await xInicio({ ...d, x: undefined }, ana), { ok: false, why: 'x_unavailable' })
+  const i = await xInicio(d, ana)
+  assert.equal(i.ok, true)
+  const url = new URL((i as { url: string }).url)
+  assert.equal(url.origin + url.pathname, 'https://x.com/i/oauth2/authorize')
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
+  assert.equal(url.searchParams.get('redirect_uri'), x.redirect)
+  const st = estadoDa(url.href)
+  // o state no banco é só o hash
+  assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_x_oauth where state_hash = $1`, [st]))[0]!.n, 0)
+  // outro cidadão não fecha o login que a Ana abriu
+  assert.deepEqual(await xRetorno(d, bia, { code: 'cod-c.0123456789', state: st }), { ok: false, why: 'challenge_gone' })
+  // ... e a tentativa dele não queimou o state da Ana
+  assert.deepEqual(await xRetorno(d, ana, { code: 'cod-a.0123456789', state: st }), { ok: true, username: 'dogholder' })
+  assert.deepEqual(x.revogados, ['tok-a'], 'o token é revogado logo depois da leitura')
+  // replay do mesmo state
+  assert.deepEqual(await xRetorno(d, ana, { code: 'cod-a.0123456789', state: st }), { ok: false, why: 'challenge_gone' })
+  // já vinculada: não abre outro login
+  assert.deepEqual(await xInicio(d, ana), { ok: false, why: 'x_already_linked' })
+  // a MESMA conta do X (mesmo id, @ trocado) em outra carteira: recusada
+  const ib = await xInicio(d, bia)
+  assert.deepEqual(await xRetorno(d, bia, { code: 'cod-b.0123456789', state: estadoDa((ib as { url: string }).url) }), { ok: false, why: 'x_in_use' })
+  // outra conta do X serve
+  const ib2 = await xInicio(d, bia)
+  assert.deepEqual(await xRetorno(d, bia, { code: 'cod-c.0123456789', state: estadoDa((ib2 as { url: string }).url) }), { ok: true, username: 'outra' })
+  assert.equal((await visao(d, ana))!.me!.x, 'dogholder')
+  // cancelado no X, state fora da forma, código recusado
+  const ic = await novo(3)
+  assert.deepEqual(await xRetorno(d, ic, { error: 'access_denied', state: st }), { ok: false, why: 'x_denied' })
+  assert.deepEqual(await xRetorno(d, ic, { code: 'cod-a.0123456789', state: 'xyz' }), { ok: false, why: 'invalid' })
+  const i3 = await xInicio(d, ic)
+  assert.deepEqual(await xRetorno(d, ic, { code: 'ruim.0123456789', state: estadoDa((i3 as { url: string }).url) }), { ok: false, why: 'x_failed' })
+  await db.fechar()
+})
+
+test('X: conta nova, com poucos seguidores ou poucos posts não vincula; a submissão exige o X (no serviço e no banco)', { skip: pular }, async () => {
+  const x = xFalso({
+    nova: { ...CONTA_VELHA, id: '3', criadaEm: '2026-11-20T00:00:00.000Z' },
+    seg: { ...CONTA_VELHA, id: '4', seguidores: 3 },
+    pos: { ...CONTA_VELHA, id: '5', posts: 2 },
+    ok: { ...CONTA_VELHA, id: '6' },
+  })
+  const { db, d, pronto } = await cena(true, REGRAS_X, x)
+  const a = await pronto(1)
+  for (const [k, why] of [['nova', 'x_too_new'], ['seg', 'x_few_followers'], ['pos', 'x_few_posts']] as const) {
+    const i = await xInicio(d, a)
+    const r = await xRetorno(d, a, { code: `cod-${k}.0123456789`, state: estadoDa((i as { url: string }).url) })
+    assert.equal((r as { why?: string }).why, why, k)
+  }
+  // nada ficou vinculado, e o motivo ficou na auditoria
+  assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_x_link`))[0]!.n, 0)
+  assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_audit where action = 'x_refused'`))[0]!.n, 3)
+  assert.equal((await visao(d, a))!.me!.stage === 'ready', false, 'sem o X não está pronto')
+  assert.deepEqual(await solicitar(d, a), { ok: false, why: 'x_not_linked' })
+  // a trava do banco, sem passar pelo serviço
+  const [{ id }] = (await db.sql(`select e.id from public.dogcity_citizen_enrollment e join public.dogcity_phone_account c on c.id = e.account where c.address = $1`, [a])) as [{ id: string }]
+  const direto = (await db.sql(`select public.dogcity_citizen_submit_full($1, 'L1', 'L1') r`, [id]))[0]!.r as Record<string, unknown>
+  assert.equal(direto.why, 'x_not_linked')
+  const i = await xInicio(d, a)
+  assert.equal((await xRetorno(d, a, { code: 'cod-ok.0123456789', state: estadoDa((i as { url: string }).url) })).ok, true)
+  const s = await solicitar(d, a)
+  assert.equal(s.ok, true, JSON.stringify(s))
+  await db.fechar()
+})
+
+test('X: o rollback da 064 recusa com vínculo e, vazio, devolve a 055 (a submissão volta a não pedir o X)', { skip: pular }, async () => {
+  const { readFileSync } = await import('node:fs')
+  const volta = readFileSync(new URL('../../supabase/migrations/064_dogcity_citizen_x_rollback.sql', import.meta.url), 'utf8')
+  const x = xFalso({ a: CONTA_VELHA })
+  const { db, d, novo } = await cena(true, REGRAS_X, x)
+  const a = await novo(1)
+  const i = await xInicio(d, a)
+  assert.equal((await xRetorno(d, a, { code: 'cod-a.0123456789', state: estadoDa((i as { url: string }).url) })).ok, true)
+  await assert.rejects(db.exec(volta))
+  await db.sql('delete from public.dogcity_citizen_x_link')
+  await db.exec(volta)
+  assert.equal((await db.sql(`select to_regclass('public.dogcity_citizen_x_link') t`))[0]!.t, null)
+  assert.equal((await db.sql(`select count(*)::int n from pg_proc where proname like 'dogcity_citizen_x_%'`))[0]!.n, 0)
+  const src = (await db.sql(`select prosrc from pg_proc where proname = 'dogcity_citizen_submit_full'`))[0]!.prosrc as string
+  assert.ok(!src.includes('x_not_linked'))
   await db.fechar()
 })

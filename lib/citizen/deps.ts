@@ -19,7 +19,8 @@ import { supabase } from '@/lib/supabase'
 import { verifyOwnership } from '@/lib/wallet/verify'
 import type { SignatureProtocol } from '@/lib/wallet/types'
 import type { PortaHttp } from './http'
-import { SemTabela, type AdminDeps, type Posse, type Rpc } from './service'
+import { SemTabela, type AdminDeps, type Posse, type PortaX, type Rpc } from './service'
+import { lerContaX } from './x'
 
 // 42883 função inexistente, 42P01 tabela inexistente, PGRST202/205 fora do cache do PostgREST: a 055 ainda não foi aplicada
 const SEM_TABELA = new Set(['42883', '42P01', 'PGRST202', 'PGRST205'])
@@ -48,6 +49,51 @@ async function posse(endereco: string): Promise<Posse | null> {
   return { lotsFrom: s.lotsFrom, lots: s.lots.map((l) => ({ lot: l.lot, tier: l.tier })) }
 }
 
+// ── o app do X (login do cidadão, migração 064). Sem X_CLIENT_ID e X_CLIENT_SECRET o passo do X responde 'x_unavailable'.
+// A URL de retorno tem de estar cadastrada IGUAL no app do X (Developer Portal > User authentication settings > Callback URI).
+// Ela é a do jogo (play.dogcity.space), porque o cookie da sessão da carteira é do domínio do jogo (o /api passa por rewrite).
+const X_API = 'https://api.x.com/2'
+const X_TIMEOUT_MS = 8000
+function portaX(): PortaX | undefined {
+  const clientId = process.env.X_CLIENT_ID
+  const segredo = process.env.X_CLIENT_SECRET
+  if (!clientId || !segredo) return undefined
+  const basic = 'Basic ' + Buffer.from(`${clientId}:${segredo}`).toString('base64')
+  const redirect = process.env.CITIZEN_X_REDIRECT || 'https://play.dogcity.space/api/dogcity/citizen/x/callback'
+  const form = (campos: Record<string, string>): RequestInit => ({
+    method: 'POST',
+    headers: { Authorization: basic, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(campos).toString(),
+    signal: AbortSignal.timeout(X_TIMEOUT_MS),
+    cache: 'no-store',
+  })
+  return {
+    clientId,
+    redirect,
+    async trocar(codigo, verificador) {
+      const r = await fetch(`${X_API}/oauth2/token`, form({ grant_type: 'authorization_code', code: codigo, redirect_uri: redirect, code_verifier: verificador, client_id: clientId }))
+      if (!r.ok) {
+        console.warn('[citizen/x] troca do codigo recusada', r.status)
+        return null
+      }
+      const j = (await r.json().catch(() => null)) as { access_token?: unknown } | null
+      return typeof j?.access_token === 'string' && j.access_token.length < 2000 ? j.access_token : null
+    },
+    async eu(token) {
+      const r = await fetch(`${X_API}/users/me?user.fields=created_at,public_metrics`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(X_TIMEOUT_MS), cache: 'no-store' })
+      if (!r.ok) {
+        // 402 = a conta da API do X sem crédito; 429 = limite. O status vai para o log, nunca o corpo
+        console.warn('[citizen/x] users/me recusado', r.status)
+        return null
+      }
+      return lerContaX(await r.json().catch(() => null))
+    },
+    async revogar(token) {
+      await fetch(`${X_API}/oauth2/revoke`, form({ token, token_type_hint: 'access_token', client_id: clientId })).catch(() => undefined)
+    },
+  }
+}
+
 export const citizenDeps: AdminDeps = {
   rpc,
   get enabled() {
@@ -62,6 +108,7 @@ export const citizenDeps: AdminDeps = {
   nonce: () => randomBytes(16).toString('hex'),
   assinaturaValida: (p) => verifyOwnership({ address: p.address, message: p.message, signature: p.signature, protocol: p.protocol as SignatureProtocol, publicKey: p.publicKey }).ok,
   posse,
+  x: portaX(),
   // holder.required ainda não decidido: sem fonte de saldo em bloco de referência ligada aqui, a regra (se ligada) recusa
   // com 'holder_unavailable' em vez de aprovar no escuro. Ver lib/citizen/README.md, "Decisões pendentes".
 }
