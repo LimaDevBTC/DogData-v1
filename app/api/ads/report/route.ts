@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/supabase'
-import { getAdminFromRequest } from '@/lib/admin/gate'
+import { podeLerRelatorios } from '@/lib/admin/caixaforte'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
   // Só a aba Ads do painel consome isto, e o painel é a sala fechada. Ver o
   // mesmo comentário em /api/analytics/report.
-  if (!(await getAdminFromRequest(req))) {
+  if (!(await podeLerRelatorios(req))) {
     return new NextResponse(null, { status: 404 })
   }
 
