@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/supabase'
-import { getAdminFromRequest } from '@/lib/admin/gate'
+import { podeLerRelatorios } from '@/lib/admin/caixaforte'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
   // rota é alcançável direto pelo navegador de qualquer pessoa que saiba o
   // caminho, e num repositório público o caminho não é segredo. Antes disto,
   // o relatório inteiro respondia a quem pedisse.
-  if (!(await getAdminFromRequest(req))) {
+  if (!(await podeLerRelatorios(req))) {
     return new NextResponse(null, { status: 404 })
   }
 
