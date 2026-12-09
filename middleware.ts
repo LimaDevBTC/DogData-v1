@@ -74,6 +74,8 @@ function noDominioDaCidade(req: NextRequest): NextResponse | null {
     if (ROTAS_SPACE[curto]) return NextResponse.redirect(`https://dogcity.space${curto}${search}`, 308)
   }
   if (pathname === '/robots.txt' || pathname === '/sitemap.xml') return NextResponse.rewrite(new URL(`/dogcity-space${pathname}`, req.url))
+  // o /favicon.ico que o navegador e o Google pedem sem link: na cidade e' o selo da malha, nao o D· do DOG DATA (08/12/2026)
+  if (pathname === '/favicon.ico') return NextResponse.rewrite(new URL('/landing/v3/brand/favicon.ico', req.url))
   // 18/11/2026: o perfil tambem mora aqui (/profile -> /dogcity/profile, com a moldura da cidade e a CSP com nonce, como as demais)
   const alvo = ROTAS_SPACE[pathname.replace(/\/$/, '') || '/']
   if (alvo) return comCsp(req, new URL(alvo + search, req.url))
@@ -136,7 +138,7 @@ export const config = {
   matcher: [
     // o dominio da cidade: tudo, menos os arquivos do Next, a API e os estaticos com extensao
     { source: '/((?!_next/|api/|.*\\.[a-z0-9]{2,5}$).*)', has: [{ type: 'host', value: '(www\\.)?dogcity\\.space' }] },
-    { source: '/:arq(robots.txt|sitemap.xml)', has: [{ type: 'host', value: '(www\\.)?dogcity\\.space' }] },
+    { source: '/:arq(robots.txt|sitemap.xml|favicon.ico)', has: [{ type: 'host', value: '(www\\.)?dogcity\\.space' }] },
     '/dogcity/:path*',
     '/dogcity',
     { source: '/city', has: [{ type: 'query', key: 'view', value: 'war' }] },
