@@ -83,6 +83,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  // Desligado em 08/12/2026 (decisao do fundador): os alertas de transacao no X nao sao mais um produto do DogData.
+  // Com o credito da API do X pago de novo, este cron voltou a postar. Religar so' com decisao do fundador.
+  if (process.env.WHALE_POSTER_ENABLED !== 'true') {
+    return NextResponse.json({ ok: true, disabled: true, posted: 0 })
+  }
+
   const log: string[] = []
   const posted: string[] = []
   const skipped: string[] = []
