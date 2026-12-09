@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T08:38:12.193437+00:00",
+  "generated_at": "2026-12-09T09:39:48.323524+00:00",
   "data_source": {
     "forensic_behavioral_analysis": "data/forensic_behavioral_analysis.json",
     "chain_stats_jsonl": "data/diamond_paws_analysis/chain_stats.jsonl",
@@ -16,32 +16,32 @@
     }
   },
   "totals": {
-    "diamond_paws_with_stats": 18956,
+    "diamond_paws_with_stats": 18955,
     "diamond_paws_missing_stats": 0,
-    "total_airdrop_dog": 19444040712.0,
-    "pct_of_supply": 19.444040712
+    "total_airdrop_dog": 19443150906.0,
+    "pct_of_supply": 19.443150906
   },
   "lost_relaxed": {
     "count": 2999,
-    "pct_of_diamond_paws": 15.820848280227896,
+    "pct_of_diamond_paws": 15.82168293326299,
     "dog_locked": 2858946678.0,
-    "pct_of_diamond_paws_dog": 14.70345963756178,
+    "pct_of_diamond_paws_dog": 14.704132533980138,
     "pct_of_supply": 2.858946678
   },
   "lost_strict": {
     "count": 2,
-    "pct_of_diamond_paws": 0.010550749103186326,
+    "pct_of_diamond_paws": 0.010551305724083354,
     "dog_locked": 1779612.0,
-    "pct_of_diamond_paws_dog": 0.009152480322167308,
+    "pct_of_diamond_paws_dog": 0.009152899180815523,
     "pct_of_supply": 0.0017796119999999999
   },
   "active_after_airdrop": {
-    "count": 15957,
-    "pct_of_diamond_paws": 84.17915171977211,
-    "dog_held": 16585094034.0,
+    "count": 15956,
+    "pct_of_diamond_paws": 84.17831706673701,
+    "dog_held": 16584204228.0,
     "spent_txo_buckets": {
       "100+": 1854,
-      "21-100": 4140,
+      "21-100": 4139,
       "6-20": 5184,
       "2-5": 2868,
       "1": 1911
@@ -83,7 +83,7 @@
     },
     "active": {
       "p2tr": 13363,
-      "p2sh": 324,
+      "p2sh": 323,
       "p2wpkh/p2wsh": 2125,
       "p2pkh": 145
     }
@@ -186,6 +186,12 @@
       "tx_count": 45
     },
     {
+      "address": "bc1p28hqa7pthr5yfjx2d82zhr86xt8mu56lehjden4uk3nkl8v79w7s6gqj4c",
+      "dog": 2669418.0,
+      "funded_txos": 13,
+      "tx_count": 12
+    },
+    {
       "address": "bc1p40zjp9ypgx32w674vr6se5y6uezmy2hncerx20h8ud26kjqynpdqa5jdsw",
       "dog": 2669418.0,
       "funded_txos": 32,
@@ -202,12 +208,6 @@
       "dog": 2669418.0,
       "funded_txos": 25,
       "tx_count": 25
-    },
-    {
-      "address": "bc1p6nse3sakjfs4q2cvpakud5ya6nkv4g2lyv3p7etyx3adjmnjfs9syxwqe0",
-      "dog": 2669418.0,
-      "funded_txos": 13,
-      "tx_count": 12
     }
   ],
   "top_20_strictly_lost_wallets_by_dog": [
