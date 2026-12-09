@@ -76,6 +76,11 @@ function noDominioDaCidade(req: NextRequest): NextResponse | null {
   if (pathname === '/robots.txt' || pathname === '/sitemap.xml') return NextResponse.rewrite(new URL(`/dogcity-space${pathname}`, req.url))
   // o /favicon.ico que o navegador e o Google pedem sem link: na cidade e' o selo da malha, nao o D· do DOG DATA (08/12/2026)
   if (pathname === '/favicon.ico') return NextResponse.rewrite(new URL('/landing/v3/brand/favicon.ico', req.url))
+  // O ICONE DE ATALHO QUE O iPHONE PEDE SEM LINK (08/12/2026). Toda pagina Next do dogcity.space declara o seu
+  // apple-touch-icon; a unica que nao declara e' a /caixaforte (painel do fundador e do Vava, servida pelo projeto do Vava,
+  // next.config.js). Sem link o Safari pede /apple-touch-icon*.png na raiz, e la' estava a cabeca do cachorro do DOG DATA.
+  // Neste dominio a raiz responde com o cofre da caixaforte (public/brand/caixaforte/).
+  if (/^\/apple-touch-icon(-\d+x\d+)?(-precomposed)?\.png$/.test(pathname)) return NextResponse.rewrite(new URL('/brand/caixaforte/apple-touch-icon-2026-12.png', req.url))
   // 18/11/2026: o perfil tambem mora aqui (/profile -> /dogcity/profile, com a moldura da cidade e a CSP com nonce, como as demais)
   const alvo = ROTAS_SPACE[pathname.replace(/\/$/, '') || '/']
   if (alvo) return comCsp(req, new URL(alvo + search, req.url))
@@ -138,7 +143,7 @@ export const config = {
   matcher: [
     // o dominio da cidade: tudo, menos os arquivos do Next, a API e os estaticos com extensao
     { source: '/((?!_next/|api/|.*\\.[a-z0-9]{2,5}$).*)', has: [{ type: 'host', value: '(www\\.)?dogcity\\.space' }] },
-    { source: '/:arq(robots.txt|sitemap.xml|favicon.ico)', has: [{ type: 'host', value: '(www\\.)?dogcity\\.space' }] },
+    { source: '/:arq(robots.txt|sitemap.xml|favicon.ico|apple-touch-icon.png|apple-touch-icon-precomposed.png|apple-touch-icon-120x120.png|apple-touch-icon-120x120-precomposed.png|apple-touch-icon-152x152.png|apple-touch-icon-167x167.png|apple-touch-icon-180x180.png|apple-touch-icon-180x180-precomposed.png)', has: [{ type: 'host', value: '(www\\.)?dogcity\\.space' }] },
     '/dogcity/:path*',
     '/dogcity',
     { source: '/city', has: [{ type: 'query', key: 'view', value: 'war' }] },
