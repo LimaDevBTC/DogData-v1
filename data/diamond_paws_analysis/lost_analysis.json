@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-11T05:46:23.012469+00:00",
+  "generated_at": "2026-12-11T06:38:35.438103+00:00",
   "data_source": {
     "forensic_behavioral_analysis": "data/forensic_behavioral_analysis.json",
     "chain_stats_jsonl": "data/diamond_paws_analysis/chain_stats.jsonl",
@@ -16,41 +16,41 @@
     }
   },
   "totals": {
-    "diamond_paws_with_stats": 18946,
+    "diamond_paws_with_stats": 18941,
     "diamond_paws_missing_stats": 0,
-    "total_airdrop_dog": 19435142652.0,
-    "pct_of_supply": 19.435142652
+    "total_airdrop_dog": 19430693622.0,
+    "pct_of_supply": 19.430693622
   },
   "lost_relaxed": {
-    "count": 2999,
-    "pct_of_diamond_paws": 15.829198775467118,
-    "dog_locked": 2858946678.0,
-    "pct_of_diamond_paws_dog": 14.710191374416262,
-    "pct_of_supply": 2.858946678
+    "count": 2998,
+    "pct_of_diamond_paws": 15.828097777308484,
+    "dog_locked": 2858056872.0,
+    "pct_of_diamond_paws_dog": 14.708980171268948,
+    "pct_of_supply": 2.858056872
   },
   "lost_strict": {
     "count": 2,
-    "pct_of_diamond_paws": 0.010556317956296843,
+    "pct_of_diamond_paws": 0.010559104587930943,
     "dog_locked": 1779612.0,
-    "pct_of_diamond_paws_dog": 0.009156670634557275,
+    "pct_of_diamond_paws_dog": 0.00915876722993085,
     "pct_of_supply": 0.0017796119999999999
   },
   "active_after_airdrop": {
-    "count": 15947,
-    "pct_of_diamond_paws": 84.17080122453288,
-    "dog_held": 16576195974.0,
+    "count": 15943,
+    "pct_of_diamond_paws": 84.17190222269151,
+    "dog_held": 16572636750.0,
     "spent_txo_buckets": {
-      "100+": 1851,
-      "21-100": 4138,
-      "6-20": 5182,
+      "100+": 1850,
+      "21-100": 4136,
+      "6-20": 5181,
       "2-5": 2866,
       "1": 1910
     },
     "note": "These wallets sent something (BTC, other runes\u2026) but their DOG balance equals the airdrop amount \u2014 they're alive HODLers, not lost."
   },
   "funded_after_airdrop_but_unspent": {
-    "count": 2999,
-    "dog_in_these_wallets": 2858946678.0,
+    "count": 2998,
+    "dog_in_these_wallets": 2858056872.0,
     "interpretation": "Received passive deposits (dust attacks, later airdrops, etc.) but never spent. Still 'lost relaxed' \u2014 incoming proves nothing about key control.",
     "extra_deposits_distribution": {
       "1_to_2": {
@@ -66,8 +66,8 @@
         "dog": 1957573200.0
       },
       "21_to_100": {
-        "wallets": 556,
-        "dog": 541002048.0
+        "wallets": 555,
+        "dog": 540112242.0
       },
       "100_plus": {
         "wallets": 52,
@@ -77,14 +77,14 @@
   },
   "address_type_breakdown": {
     "lost_relaxed": {
-      "p2tr": 2885,
+      "p2tr": 2884,
       "p2pkh": 65,
       "p2sh": 49
     },
     "active": {
-      "p2tr": 13356,
+      "p2tr": 13353,
       "p2sh": 323,
-      "p2wpkh/p2wsh": 2124,
+      "p2wpkh/p2wsh": 2123,
       "p2pkh": 144
     }
   },
