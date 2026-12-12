@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-12-12T08:28:37.933Z",
+  "generated_at": "2026-12-12T09:27:00.665Z",
   "threshold_days": 155,
   "definition": "STH: UTXO age < 155d | LTH: UTXO age >= 155d (mesmo crit\u00e9rio da m\u00e9trica publicada)",
   "dominance_rule": "Carteira LTH-dominante se >=50% do saldo est\u00e1 em UTXOs >=155d; sen\u00e3o STH-dominante",
-  "total_holders": 85578,
-  "lth_dominant_wallets": 81245,
-  "sth_dominant_wallets": 4333,
+  "total_holders": 85570,
+  "lth_dominant_wallets": 81243,
+  "sth_dominant_wallets": 4327,
   "total_dog": 99975593192.82812,
-  "lth_dog": 71413673948.18002,
-  "sth_dog": 28561919244.64809,
-  "lth_pct": 71.4311,
-  "sth_pct": 28.5689,
+  "lth_dog": 71371698444.01003,
+  "sth_dog": 28603894748.81809,
+  "lth_pct": 71.3891,
+  "sth_pct": 28.6109,
   "reconciliation_note": "Soma lth_dog + sth_dog por carteira == total_dog. Compare lth_pct/sth_pct com utxo_age_stats do feed agregado."
 }
