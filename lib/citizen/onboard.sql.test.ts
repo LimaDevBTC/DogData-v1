@@ -214,6 +214,10 @@ test('063: pagamento manual como os Drops: só aprovado, txid conferido, "receiv
   assert.equal(fila.length, 1, 'só o aprovado está "a pagar"')
   assert.equal(fila[0]!.handle, 'user3')
   assert.equal(fila[0]!.address, a)
+  assert.equal(fila[0]!.x_handle, 'user3')
+  assert.equal(Number(fila[0]!.amount_dog), 20_000)
+  assert.ok(fila[0]!.land)
+  assert.ok(fila[0]!.licence)
 
   assert.equal((await admin({ action: 'paid', allocation: ida, txid: 'abc' })).why, 'invalid_txid')
   assert.equal((await admin({ action: 'paid', allocation: idb, txid: TX('a') })).why, 'bad_state', 'reservado (em revisão) não se paga')
