@@ -69,6 +69,17 @@ test('drops: só o sem txid entra na fila, com o handle', () => {
   assert.equal(r.drops.aPagar[0].handle, 'ana')
 })
 
+test('drops: a fila vem do mais antigo para o mais novo, com o prazo das 24 h e o atraso', () => {
+  const b = base()
+  b.drops = [
+    { slot: 'novo', kind: 'noon', wallet: 'w1', lot: 'A', amount: 10000, claimed_at: new Date(AGORA - 2 * 3600_000).toISOString(), paid_txid: null },
+    { slot: 'velho', kind: 'midnight', wallet: 'w2', lot: 'B', amount: 10000, claimed_at: new Date(AGORA - 30 * 3600_000).toISOString(), paid_txid: null },
+  ]
+  const r = resumirOperacao(b, AGORA)
+  assert.deepEqual(r.drops.aPagar.map((d) => [d.slot, d.atrasado]), [['velho', true], ['novo', false]])
+  assert.equal(r.drops.aPagar[1].prazo, new Date(AGORA + 22 * 3600_000).toISOString())
+})
+
 test('créditos: pago sai da fila; propriedades contam só as ativas', () => {
   const r = resumirOperacao(base(), AGORA)
   assert.equal(r.creditosPendentes.pagos, 1)
