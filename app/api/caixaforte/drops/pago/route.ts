@@ -24,7 +24,8 @@ import { supabase } from '@/lib/supabase'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
-export const maxDuration = 30
+// explorador (8 s cada, 2) e, por drop, a busca e a abertura da issue (8 s cada): até 4 drops cabem com folga
+export const maxDuration = 120
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
