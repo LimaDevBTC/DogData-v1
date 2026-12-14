@@ -192,7 +192,7 @@ async function cena(n = 3): Promise<Cena> {
     starts_at: '2020-01-01T00:00:00Z', ends_at: '2099-01-01T00:00:00Z', terms_version: 't1',
     holder: { required: false }, land: { accept: ['mint'], snapshot_block: 900000 }, licence: { tiers: ['personal'], registry_version: 'r1' },
     campaign_wallet: { address: carteira.address }, fees: { btc_reserve_sats: 150000, max_fee_sats_per_batch: 5000, max_fee_rate: 5 },
-    selection: { criterion: 'first' }, review: { contest_days: 7, rules_url: 'https://dogcity.space/citizen/rules' }, payout: { confirmations: 3, postage_sats: 546 },
+    selection: { criterion: 'first' }, review: { contest_days: 7, rules_url: 'https://dogcity.space/citizen/rules' }, payout: { confirmations: 3, postage_sats: 546 }, x: { required: false },
   }
   assert.equal((await admin({ action: 'rules_set', config: regras })).ok, true)
   for (const m of ['kraken_hq', 'sphere']) await admin({ action: 'mission_set', mission: m, config: { zone: { x: 0, z: 0, r: 50 }, videos: [{ id: 'v', version: 1, duration_s: 30 }] } })

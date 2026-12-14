@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/supabase'
-import { getAdminFromRequest } from '@/lib/admin/gate'
+import { podeLerRelatorios } from '@/lib/admin/caixaforte'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -17,7 +17,7 @@ type Passos = Record<string, number>
 const cache = new Map<number, { em: number; dados: { dias: number; passos: Passos } }>()
 
 export async function GET(req: NextRequest) {
-  if (!(await getAdminFromRequest(req))) return new NextResponse(null, { status: 404 })
+  if (!(await podeLerRelatorios(req))) return new NextResponse(null, { status: 404 })
 
   const pedido = parseInt(new URL(req.url).searchParams.get('days') ?? '7', 10)
   const dias = pedido === 14 ? 14 : 7

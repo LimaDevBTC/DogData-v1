@@ -48,13 +48,20 @@ export const metadata: Metadata = {
   // (play.dogcity.space) e o mint ja' mostram o D·. Os arquivos sao os mesmos do jogo, gerados do SVG-mestre
   // (dogcity-mundo: public/modelos/marca/dogcity-favicon.svg, scripts/marca/icones.mjs). Vale para todas as paginas
   // de /dogcity (atlas, docs, founders, partners, referrals, support): o `icons` daqui substitui o da raiz.
+  // 08/12/2026 (fundador): o D· virou o icone do DOG DATA; a DOG·CITY ganhou o selo da malha (aneis em dodecagono, as 12
+  // avenidas, a praca laranja). Gerado por dogcity-mundo/scripts/marca/icones.mjs. O jogo usa o selo com a seta e o mint o
+  // selo com o lote. Nome com -2026-12: o iPhone guarda o icone pela URL. Vale para todas as paginas de /dogcity.
+  applicationName: 'DOG·CITY',
+  appleWebApp: { title: 'DOG·CITY', statusBarStyle: 'black' },
+  manifest: '/landing/v3/brand/site-2026-12.webmanifest',
   icons: {
     icon: [
-      { url: '/landing/v3/brand/dogcity-favicon.svg', type: 'image/svg+xml' },
-      { url: '/landing/v3/brand/dogcity-favicon.ico', sizes: '16x16 32x32 48x48' },
+      { url: '/landing/v3/brand/favicon-2026-12.svg', type: 'image/svg+xml' },
+      { url: '/landing/v3/brand/favicon-2026-12.ico', sizes: '16x16 32x32 48x48' },
+      { url: '/landing/v3/brand/icon-192-2026-12.png', sizes: '192x192', type: 'image/png' },
     ],
-    shortcut: '/landing/v3/brand/dogcity-favicon.ico',
-    apple: [{ url: '/landing/v3/brand/dogcity-apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    shortcut: '/landing/v3/brand/favicon-2026-12.ico',
+    apple: [{ url: '/landing/v3/brand/apple-touch-icon-2026-12.png', sizes: '180x180', type: 'image/png' }],
   },
   title: 'DogCity: a virtual city for DOG holders, on real lunar terrain | dogcity.space',
   description:

@@ -1,5 +1,6 @@
 "use client"
 
+import { MarcaDogData } from "@/components/marca-dogdata"
 import { useState, useEffect, useCallback } from "react"
 import {
   BarChart3,
@@ -84,27 +85,10 @@ export default function Header({ currentPage, setCurrentPage }: HeaderProps) {
           <div className="flex items-center flex-shrink-0 mr-4 md:mr-8">
             <button
               onClick={() => handleNavClick('overview')}
-              className="flex items-center space-x-2 md:space-x-3 hover:opacity-90 transition-all duration-300 group"
+              className="flex items-center hover:opacity-90 transition-all duration-300 group"
+              aria-label="DOG DATA"
             >
-              <div className="relative w-8 h-8 md:w-10 md:h-10 flex-shrink-0">
-                <img
-                  src="/dog-logo.png"
-                  alt="DOG DATA"
-                  className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                    e.currentTarget.nextElementSibling?.classList.remove('hidden');
-                  }}
-                />
-                <div className="hidden w-full h-full bg-gradient-to-br from-lava to-lava-light flex items-center justify-center rounded-lg">
-                  <span className="text-snow font-bold text-lg font-mono">D</span>
-                </div>
-              </div>
-
-              <span className="font-display text-base md:text-lg font-bold tracking-wide whitespace-nowrap">
-                <span className="text-snow">DOG</span>
-                <span className="text-lava ml-1">DATA</span>
-              </span>
+              <MarcaDogData />
             </button>
           </div>
 

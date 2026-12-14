@@ -1,5 +1,6 @@
 "use client"
 
+import { MarcaDogData } from "@/components/marca-dogdata"
 import {
   Heart,
   ExternalLink,
@@ -39,28 +40,9 @@ export default function Footer({ currentPage, setCurrentPage }: FooterProps) {
 
           {/* DOG Data Info */}
           <div className="space-y-6">
-            <div className="flex items-center space-x-3">
-              <div className="relative">
-                <img
-                  src="/dog-logo.png"
-                  alt="DOG DATA"
-                  className="w-12 h-12 object-contain"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                    e.currentTarget.nextElementSibling?.classList.remove('hidden');
-                  }}
-                />
-                <div className="hidden w-12 h-12 bg-gradient-to-br from-lava to-lava-light flex items-center justify-center rounded-xl">
-                  <span className="text-snow font-bold text-xl font-mono">D</span>
-                </div>
-              </div>
-              <div>
-                <h3 className="font-display text-xl font-bold tracking-wide">
-                  <span className="text-snow">DOG</span>
-                  <span className="text-lava ml-1">DATA</span>
-                </h3>
-              </div>
-            </div>
+            <h3 aria-label="DOG DATA">
+              <MarcaDogData tamanho="rodape" />
+            </h3>
 
             <p className="text-dusty text-sm leading-relaxed font-mono">
               The ultimate platform for DOG rune analysis on Bitcoin.

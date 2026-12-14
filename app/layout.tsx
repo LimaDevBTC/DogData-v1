@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { JetBrains_Mono, Syne, DM_Sans, Instrument_Serif, Barlow } from 'next/font/google'
+import { JetBrains_Mono, Syne, DM_Sans, Instrument_Serif, Barlow, Barlow_Condensed } from 'next/font/google'
 import './globals.css'
 import { VerifiedAddressesProvider } from '@/contexts/VerifiedAddressesContext'
 import { WalletProvider } from '@/contexts/WalletContext'
@@ -43,6 +43,15 @@ const barlow = Barlow({
   display: 'swap',
 })
 
+// a tipografia da marca DOG DATA (08/12/2026): Barlow Condensed 700 em maiusculas, como no banner
+// "DOG DATA, powering DOG·CITY". O cabecalho e o rodape usam com o D· (components/marca-dogdata.tsx).
+const barlowCondensed = Barlow_Condensed({
+  subsets: ['latin'],
+  weight: ['600', '700'],
+  variable: '--font-cond',
+  display: 'swap',
+})
+
 const siteUrl = (() => {
   const u = process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_URL
   if (!u) return 'https://dogcity.space'
@@ -52,7 +61,7 @@ const siteUrl = (() => {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#F7931A',
+  themeColor: '#15130F',
 }
 
 export const metadata: Metadata = {
@@ -71,14 +80,20 @@ export const metadata: Metadata = {
   authors: [{ name: 'DOG DATA Team' }],
   robots: { index: true, follow: true },
   alternates: { canonical: siteUrl },
+  // ICONE DO DOG DATA = o D· (fundador, 08/12/2026: a cabeca do cachorro saiu). Gerado do SVG-mestre por
+  // dogcity-mundo/scripts/marca/icones.mjs; nome com -2026-12 porque o iPhone guarda o icone pela URL.
+  // As paginas da DOG·CITY (app/dogcity/layout.tsx) trocam pelo selo da malha.
+  applicationName: 'DOG DATA',
+  appleWebApp: { title: 'DOG DATA', statusBarStyle: 'black' },
+  manifest: '/brand/dogdata/site-2026-12.webmanifest',
   icons: {
-    icon: '/favicondog.png',
-    shortcut: '/favicondog.png',
-    apple: [
-      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
-      { url: '/apple-touch-icon-152x152.png', sizes: '152x152', type: 'image/png' },
-      { url: '/apple-touch-icon-167x167.png', sizes: '167x167', type: 'image/png' },
+    icon: [
+      { url: '/brand/dogdata/favicon-2026-12.svg', type: 'image/svg+xml' },
+      { url: '/brand/dogdata/favicon-2026-12.ico', sizes: '16x16 32x32 48x48' },
+      { url: '/brand/dogdata/icon-192-2026-12.png', sizes: '192x192', type: 'image/png' },
     ],
+    shortcut: '/brand/dogdata/favicon-2026-12.ico',
+    apple: [{ url: '/brand/dogdata/apple-touch-icon-2026-12.png', sizes: '180x180', type: 'image/png' }],
   },
   openGraph: {
     title: 'DOG DATA \u00b7 Powering DogCity',
@@ -106,7 +121,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark">
-      <body className={`${jetbrainsMono.variable} ${syne.variable} ${dmSans.variable} ${instrumentSerif.variable} ${barlow.variable} font-mono`}>
+      <body className={`${jetbrainsMono.variable} ${syne.variable} ${dmSans.variable} ${instrumentSerif.variable} ${barlow.variable} ${barlowCondensed.variable} font-mono`}>
         <VerifiedAddressesProvider>
           <WalletProvider>
             {/* A janela de doação mora na raiz porque o CTA está no rodapé, na
