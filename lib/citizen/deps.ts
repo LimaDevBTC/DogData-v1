@@ -5,6 +5,8 @@
 // As duas chaves de ambiente nascem DESLIGADAS:
 //   CAMPAIGN_ENABLED=true          sem ela, nenhuma rota do programa aceita escrita de jogador e o painel não abre a campanha
 //   MAINNET_PAYOUTS_ENABLED=true   aqui só aparece no painel; quem a obedece é o serviço privado (scripts/citizen/payout.ts)
+// E as do Discord (063), todas ou nenhuma: DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_BOT_TOKEN, DISCORD_GUILD_ID,
+// DISCORD_CITIZEN_ROLE_ID (e DISCORD_INVITE_URL, opcional). Ver lib/citizen/discord.ts.
 import { randomBytes } from 'node:crypto'
 import type { NextRequest } from 'next/server'
 import { getAdminFromRequest } from '@/lib/admin/gate'
@@ -20,6 +22,8 @@ import { verifyOwnership } from '@/lib/wallet/verify'
 import type { SignatureProtocol } from '@/lib/wallet/types'
 import type { PortaHttp } from './http'
 import { SemTabela, type AdminDeps, type Posse, type Rpc } from './service'
+import { darCargo, discordConfig } from './discord'
+import { xConfig } from './x'
 
 // 42883 função inexistente, 42P01 tabela inexistente, PGRST202/205 fora do cache do PostgREST: a 055 ainda não foi aplicada
 const SEM_TABELA = new Set(['42883', '42P01', 'PGRST202', 'PGRST205'])
@@ -62,6 +66,15 @@ export const citizenDeps: AdminDeps = {
   nonce: () => randomBytes(16).toString('hex'),
   assinaturaValida: (p) => verifyOwnership({ address: p.address, message: p.message, signature: p.signature, protocol: p.protocol as SignatureProtocol, publicKey: p.publicKey }).ok,
   posse,
+  // o bot do Discord (063): só com as 5 chaves; sem elas o botão some da tela e nada chama o Discord
+  get discord() {
+    const cfg = discordConfig()
+    return cfg ? { darCargo: (id: string) => darCargo(cfg, id) } : null
+  },
+  // o login com X (08/12): só com X_CLIENT_ID + X_CLIENT_SECRET; com rules.x.required e sem as chaves, ninguém entra
+  get xLigado() {
+    return !!xConfig()
+  },
   // holder.required ainda não decidido: sem fonte de saldo em bloco de referência ligada aqui, a regra (se ligada) recusa
   // com 'holder_unavailable' em vez de aprovar no escuro. Ver lib/citizen/README.md, "Decisões pendentes".
 }

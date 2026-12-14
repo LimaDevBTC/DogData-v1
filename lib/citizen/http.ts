@@ -9,7 +9,28 @@
 //   - o navegador nunca escreve progresso validado, aprovação, valor, endereço congelado ou estado de pagamento: ele manda
 //     SINAIS (posição, clique, trecho tocado) e pedidos; quem decide é o servidor.
 import {
+  assinarEstado,
+  COOKIE,
+  cookieDoNonce,
+  entrarNoServidor,
+  hostDaVolta,
+  hostsPermitidos,
+  lerCookie,
+  lerEstado,
+  novoNonce,
+  pagina,
+  PRAZO_MS,
+  quemSou,
+  trocarCodigo,
+  urlDaVolta,
+  urlDeAutorizacao,
+  type Busca,
+  type DiscordConfig,
+} from './discord'
+import * as X from './x'
+import {
   agirAdmin,
+  darCargoDiscord,
   conferir,
   contestar,
   desafio,
@@ -24,6 +45,7 @@ import {
   solicitar,
   video,
   visao,
+  regraDoX,
   type AdminDeps,
   type CitizenDeps,
 } from './service'
@@ -45,7 +67,7 @@ export interface PortaHttp {
 const NO_STORE = { 'Cache-Control': 'no-store' }
 export const TETO_CORPO = 4096
 export const TETO_CORPO_ADMIN = 64 * 1024
-export const TETOS_IP = { visao: 60, acao: 20, carteira: 12, presenca: 40, evento: 30, saida: 20, video: 60, admin: 60 } as const
+export const TETOS_IP = { visao: 60, acao: 20, carteira: 12, presenca: 40, evento: 30, saida: 20, video: 60, admin: 60, discord: 20, x: 20 } as const
 
 const json = (corpo: unknown, status = 200, extra: Record<string, string> = {}): Response => Response.json(corpo, { status, headers: { ...NO_STORE, ...extra } })
 
@@ -236,5 +258,145 @@ export function agirNoAdmin(req: Request, d: AdminDeps, porta: PortaHttp): Promi
     if (!lido.ok) return erro(lido.status, 'Invalid JSON.', 'bad_body')
     const r = await agirAdmin(d, admin, lido.valor)
     return json(r, r.ok === false ? 409 : 200)
+  })
+}
+
+// ── Discord (063): o login com Discord e o cargo Citizen ──────────────────────────────────────────────────────────
+const VOLTAR: [string, string] = ['Back to DOG CITY', '/city/']
+
+/**
+ * GET /api/dogcity/citizen/discord: com a sessão da carteira, manda para o Discord com um `state` assinado (a conta, o host
+ * e um nonce) e um cookie de uso único com o mesmo nonce. Sem as chaves do Discord: 404.
+ */
+export function comecarDiscord(req: Request, d: CitizenDeps, porta: PortaHttp, cfg: DiscordConfig | null): Promise<Response> {
+  return protegido(async () => {
+    if (!cfg) return recusa('not_found')
+    if (await porta.freioIp(req, 'citizen-discord', TETOS_IP.discord)) return freio()
+    const host = hostDaVolta(req, hostsPermitidos())
+    const endereco = await porta.sessao(req)
+    if (!endereco) return pagina('Sign in first', ['Open DOG CITY, connect your wallet and sign in. Then tap Join the Discord again in the DOG Phone.'], [VOLTAR], 401)
+    const conta = await d.rpc('dogcity_phone_account_of', { p_address: endereco, p_create: true })
+    if (typeof conta !== 'string') return pagina('Something went wrong', ['Try again in a moment.'], [VOLTAR], 503)
+    const nonce = novoNonce()
+    const state = assinarEstado(cfg.clientSecret, { a: conta, h: host, n: nonce, e: d.agora() + PRAZO_MS })
+    return new Response(null, {
+      status: 302,
+      headers: { ...NO_STORE, Location: urlDeAutorizacao(cfg, urlDaVolta(host), state), 'Set-Cookie': cookieDoNonce(nonce, host, PRAZO_MS / 1000), 'Referrer-Policy': 'no-referrer' },
+    })
+  })
+}
+
+/**
+ * GET /api/dogcity/citizen/discord/callback?code&state: confere o state (assinatura, prazo e o cookie do mesmo navegador),
+ * troca o código, lê quem é, vincula à conta e põe a pessoa no servidor (com o cargo se ela já é Citizen).
+ */
+export function voltaDoDiscord(req: Request, d: CitizenDeps, porta: PortaHttp, cfg: DiscordConfig | null, busca: Busca = fetch): Promise<Response> {
+  return protegido(async () => {
+    if (!cfg) return recusa('not_found')
+    if (await porta.freioIp(req, 'citizen-discord', TETOS_IP.discord)) return freio()
+    const q = new URL(req.url).searchParams
+    const e = lerEstado(cfg.clientSecret, q.get('state'), d.agora())
+    const host = e?.h ?? hostDaVolta(req, hostsPermitidos())
+    const limpa = { 'Set-Cookie': cookieDoNonce('', host, 0) }
+    const pag = (titulo: string, linhas: string[], links: Array<[string, string]>, status = 200) => pagina(titulo, linhas, links, status, limpa)
+    const nonce = lerCookie(req, COOKIE)
+    if (!e || !nonce || nonce !== e.n) return pag('This link expired', ['It was opened too late or in another browser. Go back to DOG CITY and tap Join the Discord again.'], [VOLTAR], 400)
+    if (q.get('error')) return pag('Discord not linked', ['The Discord window was closed before access was allowed. Nothing changed.'], [VOLTAR])
+    const code = q.get('code')
+    if (!code || code.length > 200) return pag('This link expired', ['Go back to DOG CITY and tap Join the Discord again.'], [VOLTAR], 400)
+    const token = await trocarCodigo(cfg, code, urlDaVolta(e.h), busca)
+    const u = token ? await quemSou(token, busca) : null
+    if (!token || !u) return pag('Discord did not answer', ['Try again in a moment.'], [VOLTAR], 502)
+    const r = (await d.rpc('dogcity_citizen_discord_link', { p_account: e.a, p_discord_id: u.id, p_name: u.nome })) as Record<string, unknown> | null
+    if (r?.ok !== true) {
+      if (r?.why === 'discord_in_use') return pag('Discord already linked', ['This Discord account is linked to another DOG CITY wallet. One Discord per citizen.'], [VOLTAR], 409)
+      return pag('Something went wrong', ['Try again in a moment.'], [VOLTAR], 503)
+    }
+    const devido = r.due === true
+    const entrou = await entrarNoServidor(cfg, u.id, token, devido, busca)
+    let cargo: 'granted' | 'later' | 'failed' = 'later'
+    if (devido && entrou.ok && !entrou.ja) {
+      await d.rpc('dogcity_citizen_discord_role', { p_account: e.a, p_ok: true, p_error: null })
+      cargo = 'granted'
+    } else if (devido && entrou.ok) {
+      cargo = (await darCargoDiscord(d, e.a).catch(() => null))?.role_state === 'granted' ? 'granted' : 'failed'
+    } else if (devido && !entrou.ok) {
+      await d.rpc('dogcity_citizen_discord_role', { p_account: e.a, p_ok: false, p_error: entrou.error })
+      cargo = 'failed'
+    }
+    const abrir: [string, string] = ['Open Discord', `https://discord.com/channels/${cfg.guildId}`]
+    if (!entrou.ok) {
+      const linhas = [`Linked as ${u.nome}. We could not add you to the DOG CITY server automatically.`]
+      if (cfg.invite) linhas.push('Join with the invite below; your Citizen role follows you.')
+      return pag('Discord linked', linhas, cfg.invite ? [['Join the server', cfg.invite], VOLTAR] : [VOLTAR])
+    }
+    const papel =
+      cargo === 'granted'
+        ? 'Your Citizen role is on.'
+        : cargo === 'failed'
+          ? 'Your Citizen role is on its way: the bot tries again when you open the Citizen screen.'
+          : 'Your Citizen role arrives the moment you become a DOG CITY Citizen: land, licence and the missions in the DOG Phone.'
+    return pag("You're in the DOG CITY Discord", [`Linked as ${u.nome}.`, papel, 'You can close this tab and go back to the city.'], [abrir, VOLTAR])
+  })
+}
+
+// ── X (063, 08/12): conectar o X antes das missões, o filtro contra conta duplicada ─────────────────────────────────
+
+/**
+ * GET /api/dogcity/citizen/x: com a sessão da carteira, manda para o X (OAuth 2.0 + PKCE) com um `state` assinado (a conta, o
+ * host e um nonce) e um cookie de uso único com o nonce e o code_verifier. Sem as chaves do X: 404.
+ */
+export function comecarX(req: Request, d: CitizenDeps, porta: PortaHttp, cfg: X.XConfig | null): Promise<Response> {
+  return protegido(async () => {
+    if (!cfg) return recusa('not_found')
+    if (await porta.freioIp(req, 'citizen-x', TETOS_IP.x)) return freio()
+    const host = hostDaVolta(req, hostsPermitidos())
+    const endereco = await porta.sessao(req)
+    if (!endereco) return pagina('Sign in first', ['Open DOG CITY, connect your wallet and sign in. Then tap Connect X again in the DOG Phone.'], [VOLTAR], 401)
+    const conta = await d.rpc('dogcity_phone_account_of', { p_address: endereco, p_create: true })
+    if (typeof conta !== 'string') return pagina('Something went wrong', ['Try again in a moment.'], [VOLTAR], 503)
+    const nonce = X.novoNonce()
+    const verificador = X.novoVerificador()
+    const state = X.assinarEstado(cfg.clientSecret, { a: conta, h: host, n: nonce, e: d.agora() + X.PRAZO_MS })
+    return new Response(null, {
+      status: 302,
+      headers: { ...NO_STORE, Location: X.urlDeAutorizacao(cfg, X.urlDaVolta(host), state, verificador), 'Set-Cookie': X.cookieDoInicio(nonce, verificador, host, X.PRAZO_MS / 1000), 'Referrer-Policy': 'no-referrer' },
+    })
+  })
+}
+
+/**
+ * GET /api/dogcity/citizen/x/callback?code&state: confere o state (assinatura, prazo e o cookie do mesmo navegador), troca o
+ * código (com o code_verifier do cookie), lê quem é (uma leitura paga) e vincula à conta. Um X serve a UMA conta, para sempre.
+ */
+export function voltaDoX(req: Request, d: CitizenDeps, porta: PortaHttp, cfg: X.XConfig | null, busca: Busca = fetch): Promise<Response> {
+  return protegido(async () => {
+    if (!cfg) return recusa('not_found')
+    if (await porta.freioIp(req, 'citizen-x', TETOS_IP.x)) return freio()
+    const q = new URL(req.url).searchParams
+    const e = X.lerEstado(cfg.clientSecret, q.get('state'), d.agora())
+    const host = e?.h ?? hostDaVolta(req, hostsPermitidos())
+    const limpa = { 'Set-Cookie': X.apagarCookie(host) }
+    const pag = (titulo: string, linhas: string[], links: Array<[string, string]>, status = 200) => pagina(titulo, linhas, links, status, limpa)
+    const ck = X.lerCookieInicio(lerCookie(req, X.COOKIE))
+    if (!e || !ck || ck.nonce !== e.n) return pag('This link expired', ['It was opened too late or in another browser. Go back to DOG CITY and tap Connect X again.'], [VOLTAR], 400)
+    if (q.get('error')) return pag('X not connected', ['The X window was closed before access was allowed. Nothing changed.'], [VOLTAR])
+    const code = q.get('code')
+    if (!code || code.length > 600) return pag('This link expired', ['Go back to DOG CITY and tap Connect X again.'], [VOLTAR], 400)
+    const token = await X.trocarCodigo(cfg, code, X.urlDaVolta(e.h), ck.verificador, busca)
+    const u = token ? await X.quemSou(token, busca) : null
+    if (!token || !u) return pag('X did not answer', ['Try again in a moment.'], [VOLTAR], 502)
+    const r = (await d.rpc('dogcity_citizen_x_link', { p_account: e.a, p_x_id: u.id, p_handle: u.handle, p_created_at: u.criadaEm, p_followers: u.seguidores })) as Record<string, unknown> | null
+    if (r?.ok !== true) {
+      if (r?.why === 'x_in_use') return pag('X already linked', ['This X account is linked to another DOG CITY wallet. One X account per citizen.'], [VOLTAR], 409)
+      if (r?.why === 'x_already_linked') return pag('Another X is linked', [`This wallet is already linked to @${String(r.handle ?? '')}. One X account per citizen; to change it, ask DOG CITY support.`], [VOLTAR], 409)
+      return pag('Something went wrong', ['Try again in a moment.'], [VOLTAR], 503)
+    }
+    const regra = await regraDoX(d)
+    const dias = X.idadeEmDias(u.criadaEm, d.agora())
+    if (regra.min_age_days > 0 && dias < regra.min_age_days) {
+      return pag('X connected, but too new', [`Linked as @${u.handle}.`, `This X account is ${dias} days old. DOG Citizen needs an X account at least ${regra.min_age_days} days old.`], [VOLTAR])
+    }
+    return pag('X connected', [`Linked as @${u.handle}.`, 'You can close this tab, go back to the city and join DOG Citizen.'], [VOLTAR])
   })
 }

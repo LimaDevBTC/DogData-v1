@@ -1,5 +1,81 @@
 # lib/citizen: DOG Citizen e a campanha Founding Citizens, Season 01 (30/11/2026)
 
+## Desde 07/12/2026: o Citizen é o ONBOARDING (migração 063)
+
+Virar Citizen = **ter um terreno, uma licença e cumprir as missões**: as dez da 055 e quatro visitas da 063 (14 no total).
+Os **50 primeiros** Citizens ganham **20.000 $DOG cada (1.000.000 no total) + 500 DC Points + o cargo Citizen no Discord**. O que a 063 muda, sem apagar nada:
+
+| | Antes (055) | Agora (063, regra v2 da founding_s01) |
+|---|---|---|
+| Pagamento | lote em Runes no node, 17 parâmetros para abrir | **manual, como os Drops**: o fundador envia e cola o txid em `/admin/citizen` → "To pay" |
+| Endereço de recebimento | segunda assinatura obrigatória | a **carteira da sessão** (a que assinou o login e guarda o lote); provar outro continua possível |
+| Aprovação | sempre pelo admin (reserved → reviewed → approved) | **automática** quando o cadastro não tem sinal; com sinal, o admin revisa como antes |
+| DC Points | nenhum | **500**, na aprovação, uma vez por carteira (`kind earn`, `source citizen`, `ref once:citizen`), fora do teto diário de 480 |
+| Discord | nada | login com Discord no DOG Phone; o bot põe a pessoa no servidor e dá o cargo Citizen na aprovação |
+| X (08/12) | nada | **obrigatório antes de entrar**: um X por Citizen, para sempre, com pelo menos **90 dias** de conta (`rules.x`); o filtro contra quem faria outra carteira para cumprir as missões de novo |
+| Datas | `starts_at` e `ends_at` obrigatórias | opcionais: vale desde que abre, até fechar ou acabar o orçamento |
+| Vídeos das missões | sem vídeo (missão bloqueada) | Kraken `kraken_dog_home` (52,8 s), Sphere `dog_army` (48,3 s) |
+| Missões | dez | **+4 visitas** (`interact`, alvo `visit_point`, a regra da Catedral): `satoshi_plaza` (0, 40, r 120), `ord_museum` (467,65, -270, r 70), `casino_palace` (304,06, 304,06, r 90), `goal_arena` (3067,78, 822,01, r 150). O ponto fica na porta de cada lugar (`vista.jogador` do catálogo do jogo) |
+
+O modo de pagamento é regra da campanha (`payout.mode`): `manual` ou `batch`. Com `batch` (ou sem o campo) tudo é como na
+055: as pendências, o lote, o painel. Nada do caminho do lote foi removido.
+
+### Para ligar (o fundador)
+
+1. Aplicar a **055** (se ainda não foi) e depois a **063** no SQL Editor. A 063 confere que a 055 e a 042 existem e só grava a
+   regra nova se ninguém decidiu nada antes (regras ainda na versão 1 da 055 e campanha nunca aberta).
+2. Vercel do DogData: `CAMPAIGN_ENABLED=true`.
+3. `/admin/citizen` → **open** (as pendências mostram "none").
+4. **X (obrigatório na regra v2)**: as 2 chaves abaixo. Sem elas, com `x.required = true`, ninguém entra (`x_unavailable`):
+   ligue o X antes de abrir, ou grave `x.required = false` com `rules_set`.
+4b. Discord (opcional; sem ele o botão some e o resto funciona): as 5 chaves abaixo. O jogo hoje mostra só o convite.
+5. Pagar: `/admin/citizen` → **To pay** → enviar 20.000 DOG ao endereço → colar o txid → **mark paid**. Uma transação pode
+   pagar vários. Errou o txid: "fix txid" (pede motivo).
+
+Vagas: a 055 criou 100 vagas x 10.000; a 063 (só se a campanha nunca abriu) passa para 50 vagas x 20.000 = 1.000.000 DOG. **more slots** no painel aumenta (até 1.000) e promove a lista de
+espera em ordem, aprovando sozinho quem está limpo.
+
+### Discord: o app e o bot (uma vez, pelo dono do servidor)
+
+1. https://discord.com/developers/applications → **New Application** ("DOG CITY").
+2. **OAuth2** → Redirects: `https://dogcity.space/api/dogcity/citizen/discord/callback`,
+   `https://www.dogcity.space/api/dogcity/citizen/discord/callback`, `https://play.dogcity.space/api/dogcity/citizen/discord/callback`.
+   Copiar **Client ID** e **Client Secret**.
+3. **Bot** → Reset Token → copiar o **token**. Nenhuma intent privilegiada é necessária (o bot só usa REST).
+4. Pôr o bot no servidor: `https://discord.com/oauth2/authorize?client_id=<CLIENT_ID>&scope=bot&permissions=268435457`
+   (Manage Roles + Create Instant Invite).
+5. Server Settings → Roles: criar **Citizen** e arrastar o cargo do bot para **acima** do Citizen (senão:
+   `bot_missing_permissions`). Ativar o Developer Mode do Discord e copiar o ID do servidor e o ID do cargo.
+6. Vercel do DogData: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`,
+   `DISCORD_CITIZEN_ROLE_ID` e, opcional, `DISCORD_INVITE_URL` (o convite público, mostrado se o bot não conseguir pôr a pessoa
+   no servidor). Outro host de volta: `DISCORD_REDIRECT_HOSTS` (separados por vírgula, cada um também nos Redirects).
+
+Fluxo: o DOG Phone abre `GET /api/dogcity/citizen/discord` numa aba nova → Discord (escopos `identify guilds.join`) → volta em
+`/callback` → vincula (um Discord por conta, `dogcity_citizen_discord`) → põe no servidor (com o cargo se já é Citizen) →
+página curta. Quem vincula antes de se formar recebe o cargo na aprovação; se o bot falhar, ele tenta de novo quando a pessoa
+abre a tela (a cada 10 min no máximo) ou pelo botão **give the role again** do painel. O token do usuário não é guardado.
+
+### X: o app (uma vez; 08/12, pedido do Vava: "senão ela vai fazendo outra conta pra pegar os DOG")
+
+1. https://developer.x.com → Projects & Apps → o app da DOG CITY → **User authentication settings** → **OAuth 2.0**, tipo
+   **Web App** (cliente confidencial), permissão **Read**. Website: `https://dogcity.space`.
+2. Callback URIs: `https://dogcity.space/api/dogcity/citizen/x/callback`, `https://www.dogcity.space/api/dogcity/citizen/x/callback`,
+   `https://play.dogcity.space/api/dogcity/citizen/x/callback` (os mesmos hosts do Discord; `DISCORD_REDIRECT_HOSTS` vale para os dois).
+3. Copiar o **OAuth 2.0 Client ID** e o **Client Secret** (não a API Key/Secret do OAuth 1.0a).
+4. Vercel do DogData: `X_CLIENT_ID`, `X_CLIENT_SECRET`.
+
+Fluxo: o DOG Phone abre `GET /api/dogcity/citizen/x` numa aba nova (com a sessão da carteira) → X (OAuth 2.0 + PKCE, escopos
+`users.read tweet.read`) → volta em `/x/callback` → confere o `state` assinado e o cookie de uso único do mesmo navegador →
+troca o código → **uma** leitura de `GET /2/users/me` (id, @, `created_at`, seguidores) → vincula (`dogcity_citizen_x`: um X por
+conta e uma conta por X, para sempre; trocar só pelo suporte) → página curta. O token do X não é guardado. Conta com menos de
+`x.min_age_days` dias fica vinculada mas não entra (`x_too_new`); o jogo mostra quantos dias faltam. Custo: uma leitura paga
+do X por conexão (no pay-per-use de 12/2026, cerca de US$ 0,01; conferir no painel do X).
+
+Testes da 063: `lib/citizen/onboard.sql.test.ts` (PGlite, com o trecho do livro da 042), `lib/citizen/discord.test.ts`
+(Discord falso) e `lib/citizen/x.test.ts` (X falso). A bateria inteira do Citizen: 58 testes.
+
+---
+
 Missões verificadas na DOG CITY, uma credencial de participação e a infraestrutura para distribuir DOG nativo (Runes) a
 quem for selecionado. **Tudo nasce desligado**: `CAMPAIGN_ENABLED` e `MAINNET_PAYOUTS_ENABLED` ausentes, campanha em
 `draft`, migração 055 NÃO APLICADA. Nenhum DOG se moveu e nada aqui foi provado em mainnet.
@@ -31,6 +107,7 @@ Sessão = cookie `dg_wallet` (a mesma do DOG Phone). Mesma origem, JSON com teto
 | `POST /api/dogcity/citizen/presence` | o rastro de posição que o jogo informa |
 | `POST /api/dogcity/citizen/event` | interação (`interact`) e início de player (`play_start`) |
 | `GET /api/dogcity/citizen/link` | o endpoint de saída: registra o clique e redireciona para um link OFICIAL da lista da missão |
+| `GET /api/dogcity/citizen/x` (+ `/x/callback`) | conectar o X (OAuth 2.0 + PKCE): o filtro contra conta duplicada, antes do `enroll` |
 | `POST /api/dogcity/citizen/video` | `start`, `beat`, `finish` da sessão de reprodução |
 | `GET/POST /api/admin/citizen` | o painel e as ações administrativas (404 para quem não é admin) |
 
@@ -128,8 +205,8 @@ Rune de teste. Nenhum DOG de verdade.
 
 ```
 PGLITE=<.../@electric-sql/pglite/dist/index.js> npx tsx --test \
-  lib/citizen/rules.test.ts lib/citizen/citizen.sql.test.ts \
-  lib/citizen/payout/payout.test.ts lib/citizen/payout/operador.sql.test.ts     # 42 testes
+  lib/citizen/rules.test.ts lib/citizen/citizen.sql.test.ts lib/citizen/onboard.sql.test.ts lib/citizen/discord.test.ts \
+  lib/citizen/payout/payout.test.ts lib/citizen/payout/operador.sql.test.ts     # 52 testes
 ```
 
 Sem `PGLITE` os testes de SQL são PULADOS e não valem como aprovados.

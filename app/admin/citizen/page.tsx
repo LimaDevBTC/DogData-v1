@@ -9,6 +9,11 @@
 // aprovar o lote EXATO (pelo hash do manifesto), parar, retomar e cancelar um
 // lote, e exportar o manifesto.
 //
+// Modo MANUAL (063, o padrão da founding_s01 desde 07/12): como os Drops, o
+// fundador envia os 10.000 DOG da carteira dele e cola o txid em "To pay";
+// a tela do jogo mostra "received" com o txid. Aqui também: mais vagas e o
+// cargo Citizen no Discord (tentar de novo quem o bot não conseguiu).
+//
 // O que esta tela NÃO FAZ, de propósito: montar lote, assinar ou transmitir.
 // Isso é do serviço privado (scripts/citizen/payout.ts), na máquina que tem o
 // node. Aqui só se vê o que ele gravou e o último relatório de saúde dele.
@@ -35,6 +40,31 @@ const quando = (v: unknown): string => (v ? new Date(txt(v)).toISOString().repla
 const caixa = "border border-white/10 bg-white/[0.02] p-4"
 const rotulo = "font-mono text-[10px] uppercase tracking-[0.22em] text-dusty"
 const botao = "border border-white/20 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-snow hover:border-lava disabled:opacity-30"
+
+/** uma linha "a pagar": endereço para copiar, o txid colado e o botão */
+function APagar({ linha, agir }: { linha: J; agir: (corpo: J) => Promise<J | null> }) {
+  const [tx, setTx] = useState("")
+  const [copiado, setCopiado] = useState(false)
+  const valido = /^[0-9a-fA-F]{64}$/.test(tx.trim())
+  return (
+    <div className={`${caixa} font-mono text-[11px] text-snow`}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <b>@{txt(linha.handle) || "?"}</b>
+        {linha.x_handle ? <span>X @{txt(linha.x_handle)}</span> : null}
+        <span>{Number(linha.amount_dog).toLocaleString("en-US")} DOG</span>
+        <span className="text-mist">slot {txt(linha.slot)} · approved {quando(linha.approved_at)} · {txt(linha.land)} · {txt(linha.licence)}</span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2 break-all">
+        <span className="text-mist">{txt(linha.address)}</span>
+        <button className={botao} onClick={() => void navigator.clipboard?.writeText(txt(linha.address)).then(() => setCopiado(true))}>{copiado ? "copied" : "copy address"}</button>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input value={tx} onChange={(e) => setTx(e.target.value)} placeholder="txid of the transfer you sent" className="flex-1 min-w-[260px] bg-transparent border border-white/20 px-2 py-1 text-[11px] text-snow" />
+        <button className={botao} disabled={!valido} onClick={() => void agir({ action: "paid", allocation: linha.allocation, txid: tx.trim() })}>mark paid</button>
+      </div>
+    </div>
+  )
+}
 
 function Numero({ nome, valor, nota }: { nome: string; valor: unknown; nota?: string }) {
   return (
@@ -97,6 +127,11 @@ export default function SalaCitizen() {
   const rel = obj(node.report)
   const lotes = lista(painel?.batches)
   const campanha = obj(obj(painel?.setup).campaign)
+  const manual = painel?.payout_mode === "manual"
+  const aPagar = lista(painel?.to_pay)
+  const pagos = lista(painel?.paid_manual)
+  const discord = obj(painel?.discord)
+  const devidos = lista(discord.due)
 
   return (
     <AdminShell>
@@ -112,8 +147,17 @@ export default function SalaCitizen() {
         </div>
         <h1 className="font-display font-bold text-3xl md:text-4xl text-snow mt-4 leading-none">DOG Citizen</h1>
         <p className="text-[13px] text-mist mt-3 max-w-2xl leading-relaxed">
-          {txt(t.name)} · {txt(t.reward_dog)} DOG × {txt(t.max_slots)} slots = {txt(t.pool_dog)} DOG · rune {txt(t.rune_id)} · state <b className="text-snow">{txt(t.state)}</b>
+          {txt(t.name)} · {txt(t.reward_dog)} DOG + {txt(t.reward_dc)} DC × {txt(t.max_slots)} slots = {txt(t.pool_dog)} DOG · rune {txt(t.rune_id)} · state <b className="text-snow">{txt(t.state)}</b>
+          {" "}· payout <b className="text-snow">{manual ? "manual (like the Drops)" : "Runes batch"}</b> · approval <b className="text-snow">{painel?.auto_approve ? "automatic when clean" : "by an admin"}</b>
         </p>
+        <div className="mt-2">
+          <button className={botao} onClick={() => {
+            const vagas = Number(window.prompt(`New number of slots (now ${txt(t.max_slots)}, max 1000):`) ?? "")
+            if (!Number.isInteger(vagas) || vagas <= Number(t.max_slots)) return setAviso("Not changed: type a whole number above the current slots.")
+            const pote = vagas * Number(t.reward_dog)
+            if (window.confirm(`Raise to ${vagas} slots and a pool of ${pote.toLocaleString("en-US")} DOG? The waitlist moves up in order.`)) void agir({ action: "capacity", max_slots: vagas, pool_dog: pote })
+          }}>more slots</button>
+        </div>
         {aviso ? <div className="mt-4 border border-lava/50 bg-lava/10 px-3 py-2 font-mono text-[11px] text-snow">{aviso}</div> : null}
 
         {/* as duas chaves e as decisões pendentes: nada abre com decisão presumida */}
@@ -161,6 +205,51 @@ export default function SalaCitizen() {
             </div>
           ) : (
             <div className="font-mono text-[11px] text-mist mt-2">No report yet. The payout service has not run `health` against this database.</div>
+          )}
+        </div>
+
+        {/* modo manual (063): a fila "a pagar", como os Drops */}
+        {manual ? (
+          <>
+            <h2 className="font-display font-bold text-xl text-snow mt-8">To pay ({aPagar.length})</h2>
+            <p className="font-mono text-[10px] text-mist mt-1">Approved citizens, oldest first. Send the DOG from your wallet to the address (one transaction can pay several), then paste the txid here. The citizen sees it in the DOG Phone.</p>
+            <div className="mt-3 space-y-2">
+              {aPagar.map((l) => <APagar key={txt(l.allocation)} linha={l} agir={agir} />)}
+              {aPagar.length === 0 ? <div className="font-mono text-[11px] text-mist">Nobody waiting.</div> : null}
+            </div>
+            {pagos.length ? (
+              <details className={`${caixa} mt-3`}>
+                <summary className={`${rotulo} cursor-pointer`}>paid by hand (last {pagos.length})</summary>
+                <div className="mt-2 font-mono text-[10px] text-mist space-y-0.5">
+                  {pagos.map((l) => (
+                    <div key={txt(l.allocation)} className="flex flex-wrap gap-x-3">
+                      <span className="text-snow">@{txt(l.handle) || "?"}</span>
+                      <span>{quando(l.paid_at)}</span>
+                      <a className="underline" href={`https://mempool.space/tx/${txt(l.txid)}`} target="_blank" rel="noreferrer">{curto(l.txid)}</a>
+                      <button className="underline" onClick={() => {
+                        const novo = window.prompt("Correct txid:")
+                        if (novo) void agir({ action: "paid", allocation: l.allocation, txid: novo.trim() }, "Why is the txid being corrected?")
+                      }}>fix txid</button>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ) : null}
+          </>
+        ) : null}
+
+        {/* o cargo Citizen no Discord */}
+        <div className={`${caixa} mt-3`}>
+          <div className={rotulo}>discord · citizen role</div>
+          {discord.enabled ? (
+            <>
+              <div className="font-mono text-[11px] text-snow mt-2">{devidos.length ? `${devidos.length} citizens linked without the role yet` : "every linked citizen has the role"}</div>
+              {devidos.map((x) => <div key={txt(x.account)} className="font-mono text-[10px] text-mist">{txt(x.name) || txt(x.discord_id)} · {txt(x.role_state)} {x.role_error ? `· ${txt(x.role_error)}` : ""}</div>)}
+              <button className={`${botao} mt-2`} disabled={!devidos.length} onClick={() => void agir({ action: "discord_retry" })}>give the role again</button>
+              <div className="font-mono text-[10px] text-mist mt-2">bot_missing_permissions = drag the bot role above Citizen in Server Settings, Roles. not_in_server = the person left; they join again from the DOG Phone.</div>
+            </>
+          ) : (
+            <div className="font-mono text-[11px] text-mist mt-2">Off: set DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_BOT_TOKEN, DISCORD_GUILD_ID and DISCORD_CITIZEN_ROLE_ID (see lib/citizen/README.md).</div>
           )}
         </div>
 

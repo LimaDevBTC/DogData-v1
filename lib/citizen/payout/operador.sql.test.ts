@@ -254,9 +254,9 @@ test('preparar NÃO assina nem transmite: monta, verifica, trava os UTXOs e espe
   assert.equal(cadeia.mempool.size, 0)
   assert.equal(cadeia.envios, 0)
   assert.deepEqual(await estadoLote(db), ['built'])
-  assert.deepEqual([p.manifesto.n, p.manifesto.network, p.manifesto.rune.divisibility, p.manifesto.amount_units], [3, 'regtest', 5, (10_000n * DOG).toString()])
+  assert.deepEqual([p.manifesto.n, p.manifesto.network, p.manifesto.rune.divisibility, p.manifesto.amount_units], [3, 'regtest', 5, (20_000n * DOG).toString()])
   assert.deepEqual(p.manifesto.recipients.map((r) => r.address), [enderecoDe(0), enderecoDe(1), enderecoDe(2)])
-  assert.equal(p.manifesto.change.rune_units, (970_000n * DOG).toString(), 'o troco de DOG volta para a carteira da campanha')
+  assert.equal(p.manifesto.change.rune_units, (940_000n * DOG).toString(), 'o troco de DOG volta para a carteira da campanha')
   assert.equal(p.conferencia.ok, true)
   assert.deepEqual(await db.rpc('dogcity_citizen_utxo_locked', { p_outpoints: [`${'a1'.repeat(32)}:0`, `${'b2'.repeat(32)}:0`] }), [`${'a1'.repeat(32)}:0`])
   // rodar de novo (job reexecutado) não monta um segundo lote para as mesmas alocações
@@ -375,7 +375,7 @@ test('o processo morreu entre enviar e gravar: o monitor acha a transação no n
   await db.fechar()
 })
 
-test('enviado não é recebido: só com as confirmações pedidas E o indexador creditando cada saída vira "10.000 DOG recebidos"', { skip: pular }, async () => {
+test('enviado não é recebido: só com as confirmações pedidas E o indexador creditando cada saída vira "20.000 DOG recebidos"', { skip: pular }, async () => {
   const { db, cadeia, d, adm, ateAssinado, cidadaos } = await cena()
   const { lote, txid } = await ateAssinado()
   await transmitir(d, lote)
@@ -396,9 +396,9 @@ test('enviado não é recebido: só com as confirmações pedidas E o indexador 
   assert.deepEqual([fim.depois, fim.nota], ['confirmed', 'confirmada (3) e conferida no indexador: 4 de 4 saídas'])
   assert.equal(await etapa(), 'received')
   const v = (await visao(adm, cidadaos[0]!))!
-  assert.deepEqual([v.me!.allocation!.txid, v.me!.allocation!.confirmations, v.campaign.paid, v.campaign.paid_dog], [txid, 3, 3, 30000])
-  // o indexador credita exatamente 10.000 DOG em cada saída de destinatário e o troco na carteira da campanha
-  assert.deepEqual([0, 1, 2, 3].map((i) => cadeia.runes.get(`${txid}:${i}`)?.[RUNE.nome]), [10_000n * DOG, 10_000n * DOG, 10_000n * DOG, 970_000n * DOG])
+  assert.deepEqual([v.me!.allocation!.txid, v.me!.allocation!.confirmations, v.campaign.paid, v.campaign.paid_dog], [txid, 3, 3, 60000])
+  // o indexador credita exatamente 20.000 DOG em cada saída de destinatário e o troco na carteira da campanha
+  assert.deepEqual([0, 1, 2, 3].map((i) => cadeia.runes.get(`${txid}:${i}`)?.[RUNE.nome]), [20_000n * DOG, 20_000n * DOG, 20_000n * DOG, 940_000n * DOG])
   // mais uma volta do monitor não muda nada
   assert.deepEqual((await monitorar(d)).map((r) => [r.antes, r.depois]), [['confirmed', 'confirmed']])
   await db.fechar()
@@ -477,6 +477,6 @@ test('reorganização depois de confirmado: revisão manual, a mesma transação
     [3, 1, 1, 1],
     'três itens, uma tentativa, um lote, um envio',
   )
-  assert.equal((await visao(adm, cidadaos[0]!))!.campaign.paid_dog, 30000)
+  assert.equal((await visao(adm, cidadaos[0]!))!.campaign.paid_dog, 60000)
   await db.fechar()
 })

@@ -55,7 +55,22 @@ export interface CitizenDeps {
   posse(endereco: string): Promise<Posse | null>
   /** saldo de DOG (inteiro) do endereço no bloco de referência; null = não se sabe. Só usado com holder.required = true */
   saldoDog?(endereco: string, bloco: number): Promise<bigint | null>
+  /** o bot do Discord (063): dá o cargo Citizen a uma conta do Discord. Ausente/null = o Discord não está ligado */
+  discord?: { darCargo(discordId: string): Promise<{ ok: true } | { ok: false; error: string }> } | null
+  /** o login com X está ligado (X_CLIENT_ID + X_CLIENT_SECRET, lib/citizen/x.ts)? Ausente = não */
+  xLigado?: boolean
 }
+
+/** o vínculo com o Discord de uma conta (dogcity_citizen_discord_of, 063) */
+export interface DiscordDaConta {
+  linked: boolean
+  name: string | null
+  role_state: 'none' | 'granted' | 'failed'
+  role_error: string | null
+  due: boolean
+}
+/** depois de uma falha, o cargo só é tentado de novo a partir de tanto tempo (o Discord tem freio, e a tela relê a cada visita) */
+export const DISCORD_REPETIR_MS = 10 * 60 * 1000
 
 export type Recusa = { ok: false; why: string; extra?: Record<string, unknown> }
 const nao = (why: string, extra?: Record<string, unknown>): Recusa => ({ ok: false, why, ...(extra ? { extra } : {}) })
@@ -64,7 +79,7 @@ const RE_CID = /^[A-Za-z0-9_-]{8,64}$/
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 interface Setup {
-  campaign: { id: string; name: string; state: string; reward_dog: number; max_slots: number; pool_dog: number; rune_id: string; rune_name: string; opened_at: string | null }
+  campaign: { id: string; name: string; state: string; reward_dog: number; reward_dc?: number; max_slots: number; pool_dog: number; rune_id: string; rune_name: string; opened_at: string | null }
   rules: Rules
   missions: MissionDef[]
 }
@@ -118,9 +133,15 @@ export interface MissaoVista {
 export interface Visao {
   open: boolean
   enabled: boolean
+  /** o que quem se forma ganha (063): DOG, DC Points e se o cargo no Discord está ligado */
+  rewards: { dog: number; dc: number; discord: boolean }
+  /** 'manual' = o fundador paga e cola o txid (como os Drops); 'batch' = o lote em Runes da 055 */
+  payout_mode: 'manual' | 'batch'
   campaign: Record<string, unknown>
   window: { starts_at: string | null; ends_at: string | null }
   requirements: { land: LandSource[] | null; licence: LicenceTier[] | null; holder: { required: boolean | null; min_dog: number | null; block: number | null } }
+  /** o X (08/12): conectado ANTES de entrar, um por Citizen; `ok` = conectado e com a idade mínima (ou não exigido) */
+  x: { enabled: boolean; required: boolean; min_age_days: number; linked: boolean; handle: string | null; age_days: number | null; ok: boolean }
   terms_version: string | null
   rules_url: string | null
   missions: MissaoVista[]
@@ -131,7 +152,10 @@ export interface Visao {
     seq: number | null
     payout_address: string | null
     payout_short: string | null
-    allocation: null | { slot: number; state: string; amount_dog: number; txid: string | null; confirmations: number | null }
+    allocation: null | { slot: number; state: string; amount_dog: number; txid: string | null; confirmations: number | null; manual: boolean; paid_at: string | null }
+    /** o DC já creditado como Citizen (0 = ainda não) */
+    dc: number
+    discord: DiscordDaConta
     credentials: string[]
     notes: Array<{ kind: string; reason: string; at: string; mine: boolean }>
     flags: string[]
@@ -158,13 +182,43 @@ function vistaMissoes(s: Setup, feitas: Record<string, unknown>): MissaoVista[] 
     }))
 }
 
+function lerDiscord(v: unknown): DiscordDaConta {
+  const o = obj(v)
+  const st = o.role_state === 'granted' || o.role_state === 'failed' ? o.role_state : 'none'
+  return { linked: o.linked === true, name: typeof o.name === 'string' ? o.name : null, role_state: st, role_error: typeof o.role_error === 'string' ? o.role_error : null, due: o.due === true }
+}
+
+/** dá o cargo Citizen pelo bot e grava o resultado. Devolve o vínculo atualizado */
+export async function darCargoDiscord(d: CitizenDeps, contaId: string): Promise<DiscordDaConta | null> {
+  if (!d.discord) return null
+  const v = obj(await d.rpc('dogcity_citizen_discord_of', { p_account: contaId }))
+  if (v.linked !== true || v.due !== true || v.role_state === 'granted' || typeof v.discord_id !== 'string') return lerDiscord(v)
+  const r = await d.discord.darCargo(v.discord_id).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message.slice(0, 120) : 'failed' }))
+  await d.rpc('dogcity_citizen_discord_role', { p_account: contaId, p_ok: r.ok, p_error: r.ok ? null : r.error })
+  return lerDiscord(await d.rpc('dogcity_citizen_discord_of', { p_account: contaId }))
+}
+
+/** na visita à tela: se o cargo é devido e ainda não foi dado (e a última falha já tem um tempo), tenta de novo */
+async function cargoNaVisita(d: CitizenDeps, contaId: string, atual: DiscordDaConta): Promise<DiscordDaConta> {
+  if (!d.discord || !atual.linked || !atual.due || atual.role_state === 'granted') return atual
+  if (atual.role_state === 'failed') {
+    const v = obj(await d.rpc('dogcity_citizen_discord_of', { p_account: contaId }))
+    const quando = typeof v.role_at === 'string' ? Date.parse(v.role_at) : 0
+    if (d.agora() - quando < DISCORD_REPETIR_MS) return atual
+  }
+  return (await darCargoDiscord(d, contaId).catch(() => null)) ?? atual
+}
+
 export async function visao(d: CitizenDeps, endereco: string | null): Promise<Visao | null> {
   const s = await setup(d)
   if (!s) return null
   const totais = obj(await d.rpc('dogcity_citizen_totals', { p_campaign: s.campaign.id }))
   let me: Visao['me'] = null
   let feitas: Record<string, unknown> = {}
+  let xv: Visao['x'] = xDaVisao(d, s, null)
   if (endereco) {
+    const conta = await contaDe(d, endereco, false)
+    if (conta) xv = xDaVisao(d, s, obj(await d.rpc('dogcity_citizen_onboard_x_of', { p_account: conta.id })))
     const quem = await cidadaoDe(d, endereco)
     if (quem) {
       const e = obj(await d.rpc('dogcity_citizen_state', { p_citizen: quem.cidadao }))
@@ -181,8 +235,18 @@ export async function visao(d: CitizenDeps, endereco: string | null): Promise<Vi
         payout_address: typeof e.payout_address === 'string' ? e.payout_address : null,
         payout_short: typeof e.payout_address === 'string' ? abreviar(e.payout_address) : null,
         allocation: a
-          ? { slot: Number(a.slot), state: String(a.state), amount_dog: Number(a.amount_dog), txid: typeof a.txid === 'string' ? a.txid : null, confirmations: typeof a.confirmations === 'number' ? a.confirmations : null }
+          ? {
+              slot: Number(a.slot),
+              state: String(a.state),
+              amount_dog: Number(a.amount_dog),
+              txid: typeof a.txid === 'string' ? a.txid : null,
+              confirmations: typeof a.confirmations === 'number' ? a.confirmations : null,
+              manual: a.manual === true,
+              paid_at: typeof a.paid_at === 'string' ? a.paid_at : null,
+            }
           : null,
+        dc: typeof e.dc === 'number' ? e.dc : 0,
+        discord: await cargoNaVisita(d, quem.conta.id, lerDiscord(e.discord)),
         credentials: (Array.isArray(e.credentials) ? e.credentials : []).map((k) => String(obj(k).kind)),
         notes: (Array.isArray(e.notes) ? e.notes : []).map((n) => ({ kind: String(obj(n).kind), reason: String(obj(n).reason), at: String(obj(n).at), mine: obj(n).mine === true })),
         flags: (Array.isArray(e.flags) ? e.flags : []).map(String),
@@ -194,14 +258,39 @@ export async function visao(d: CitizenDeps, endereco: string | null): Promise<Vi
   return {
     open: aberta(d, s),
     enabled: d.enabled,
+    rewards: { dog: s.campaign.reward_dog, dc: s.campaign.reward_dc ?? 0, discord: !!d.discord },
+    payout_mode: s.rules.payout.mode,
     campaign: totais,
     window: { starts_at: s.rules.starts_at, ends_at: s.rules.ends_at },
     requirements: { land: s.rules.land.accept, licence: s.rules.licence.tiers, holder: s.rules.holder },
+    x: xv,
     terms_version: s.rules.terms_version,
     rules_url: s.rules.review.rules_url,
     missions: vistaMissoes(s, feitas),
     me,
   }
+}
+
+/** o X na visão: a regra da campanha + o vínculo da conta (null = sem conta ainda) */
+function xDaVisao(d: CitizenDeps, s: Setup, v: Record<string, unknown> | null): Visao['x'] {
+  const linked = v?.linked === true
+  const idade = typeof v?.age_days === 'number' ? v.age_days : null
+  const velha = idade !== null && idade >= s.rules.x.min_age_days
+  return {
+    enabled: !!d.xLigado,
+    required: s.rules.x.required,
+    min_age_days: s.rules.x.min_age_days,
+    linked,
+    handle: linked && typeof v?.handle === 'string' ? v.handle : null,
+    age_days: linked ? idade : null,
+    ok: !s.rules.x.required || (linked && velha),
+  }
+}
+
+/** a regra do X da campanha (a página da volta do X diz se a conta é nova demais) */
+export async function regraDoX(d: CitizenDeps): Promise<{ required: boolean; min_age_days: number }> {
+  const s = await setup(d)
+  return s ? s.rules.x : { required: false, min_age_days: 0 }
 }
 
 /** as credenciais vivas de uma conta, para o selo no perfil (não depende de campanha aberta) */
@@ -221,8 +310,19 @@ export async function inscrever(d: CitizenDeps, endereco: string, corpo: unknown
   const conta = await contaDe(d, endereco, true)
   if (!conta) return nao('failed')
   if (!conta.handle) return nao('no_handle')
+  // o X (08/12): exigido pela regra, conectado ANTES de entrar e com a idade mínima; sem o X ligado no servidor, a inscrição
+  // fica fechada em vez de aberta sem o filtro
+  if (s.rules.x.required) {
+    if (!d.xLigado) return nao('x_unavailable')
+    const xv = obj(await d.rpc('dogcity_citizen_onboard_x_of', { p_account: conta.id }))
+    if (xv.linked !== true) return nao('x_required')
+    if (typeof xv.age_days !== 'number' || xv.age_days < s.rules.x.min_age_days) return nao('x_too_new')
+  }
   const r = obj(await d.rpc('dogcity_citizen_enroll', { p_campaign: s.campaign.id, p_account: conta.id, p_address: endereco, p_terms: s.rules.terms_version }))
-  return r.ok === true ? { ok: true, citizen: String(r.citizen) } : nao(String(r.why ?? 'failed'))
+  if (r.ok !== true) return nao(String(r.why ?? 'failed'))
+  // modo manual (063): o endereço de recebimento é a carteira da sessão (já assinou o login e é a que guarda o lote)
+  if (s.rules.payout.mode === 'manual') await d.rpc('dogcity_citizen_payout_session', { p_citizen: String(r.citizen) })
+  return { ok: true, citizen: String(r.citizen) }
 }
 
 export async function desafio(d: CitizenDeps, endereco: string, corpo: unknown): Promise<{ ok: true; nonce: string; message: string; address: string; expires_at: string } | Recusa> {
@@ -580,7 +680,7 @@ export async function conferir(d: CitizenDeps, endereco: string, corpo: unknown)
 }
 
 // ── "Solicitar verificação" ──────────────────────────────────────────────────────────────────────────────────────
-export async function solicitar(d: CitizenDeps, endereco: string): Promise<{ ok: true; seq: number; state: string; slot: number | null; why?: string } | Recusa> {
+export async function solicitar(d: CitizenDeps, endereco: string): Promise<{ ok: true; seq: number; state: string; slot: number | null; approved: boolean; dc: number; why?: string } | Recusa> {
   const s = await setup(d)
   if (!s || !aberta(d, s)) return nao('not_open')
   const quem = await cidadaoDe(d, endereco)
@@ -607,9 +707,24 @@ export async function solicitar(d: CitizenDeps, endereco: string): Promise<{ ok:
     if (saldo === null) return nao('holder_unavailable')
     if (saldo < BigInt(s.rules.holder.min_dog!)) return nao('holder_below_minimum')
   }
-  const r = obj(await d.rpc('dogcity_citizen_submit_full', { p_citizen: quem.cidadao, p_land: a.land, p_licence: a.licence }))
+  if (s.rules.payout.mode === 'manual') {
+    const ps = obj(await d.rpc('dogcity_citizen_payout_session', { p_citizen: quem.cidadao }))
+    if (ps.ok !== true && ps.why === 'address_in_use') return nao('address_in_use')
+  }
+  // a submissão da 063: a da 055 e, na mesma transação, a aprovação automática (se a campanha pede e nada foi sinalizado)
+  const r = obj(await d.rpc('dogcity_citizen_submit_onboard', { p_citizen: quem.cidadao, p_land: a.land, p_licence: a.licence }))
   if (r.ok !== true) return nao(String(r.why ?? 'failed'), typeof r.missing === 'number' ? { missing: r.missing } : undefined)
-  return { ok: true, seq: Number(r.seq), state: String(r.state), slot: typeof r.slot === 'number' ? r.slot : null, ...(typeof r.why === 'string' ? { why: r.why } : {}) }
+  const aprovado = r.approved === true
+  if (aprovado) await darCargoDiscord(d, quem.conta.id).catch(() => null)
+  return {
+    ok: true,
+    seq: Number(r.seq),
+    state: String(r.state),
+    slot: typeof r.slot === 'number' ? r.slot : null,
+    approved: aprovado,
+    dc: typeof r.dc === 'number' ? r.dc : 0,
+    ...(typeof r.why === 'string' ? { why: r.why } : {}),
+  }
 }
 
 export async function contestar(d: CitizenDeps, endereco: string, corpo: unknown): Promise<{ ok: true } | Recusa> {
@@ -633,12 +748,35 @@ export async function painel(d: AdminDeps): Promise<Record<string, unknown> | nu
   const s = await setup(d)
   if (!s) return null
   const o = obj(await d.rpc('dogcity_citizen_admin_overview', { p_campaign: s.campaign.id }))
+  const pagar = obj(await d.rpc('dogcity_citizen_to_pay', { p_campaign: s.campaign.id }))
+  const devidos = await d.rpc('dogcity_citizen_discord_due', { p_limit: 50 })
   return {
     ...o,
+    payout_mode: s.rules.payout.mode,
+    auto_approve: s.rules.review.auto_approve,
+    to_pay: Array.isArray(pagar.to_pay) ? pagar.to_pay : [],
+    paid_manual: Array.isArray(pagar.paid) ? pagar.paid : [],
+    discord: { enabled: !!d.discord, due: Array.isArray(devidos) ? devidos : [] },
     flags: { CAMPAIGN_ENABLED: d.enabled, MAINNET_PAYOUTS_ENABLED: d.mainnetPayouts },
     pending: pendencias(s.rules, s.missions),
     in_window: naJanela(s.rules, d.agora()),
   }
+}
+
+/** tenta o cargo de quem tem direito e ainda não tem (painel e aprovação do admin) */
+export async function cargosDevidos(d: CitizenDeps, limite: number): Promise<{ tried: number; granted: number; failed: number }> {
+  if (!d.discord) return { tried: 0, granted: 0, failed: 0 }
+  const lista = await d.rpc('dogcity_citizen_discord_due', { p_limit: limite })
+  let granted = 0
+  let failed = 0
+  for (const item of Array.isArray(lista) ? lista : []) {
+    const conta = obj(item).account
+    if (typeof conta !== 'string') continue
+    const v = await darCargoDiscord(d, conta).catch(() => null)
+    if (v?.role_state === 'granted') granted++
+    else failed++
+  }
+  return { tried: granted + failed, granted, failed }
 }
 
 export async function fila(d: AdminDeps, limite: number, salto: number): Promise<unknown[]> {
@@ -678,8 +816,26 @@ export async function agirAdmin(d: AdminDeps, admin: string, corpo: unknown): Pr
     case 'review': {
       if (typeof b.allocation !== 'string' || !RE_UUID.test(b.allocation)) return nao('invalid')
       if (b.to !== 'reviewed' && b.to !== 'approved' && b.to !== 'rejected' && b.to !== 'reserved') return nao('invalid')
-      return obj(await d.rpc('dogcity_citizen_alloc_review', { p_alloc: b.allocation, p_to: b.to, p_admin: admin, p_reason: texto(b.reason) }))
+      const r = obj(await d.rpc('dogcity_citizen_alloc_review', { p_alloc: b.allocation, p_to: b.to, p_admin: admin, p_reason: texto(b.reason) }))
+      // aprovado pelo admin: o cargo do Discord de quem já vinculou sai agora (e quem falhar fica para a próxima visita)
+      if (r.ok === true && b.to === 'approved') await cargosDevidos(d, 20).catch(() => null)
+      return r
     }
+    case 'paid': {
+      // pagamento manual (063): o admin enviou da carteira dele e cola o txid (vários cidadãos podem estar na mesma transação)
+      if (typeof b.allocation !== 'string' || !RE_UUID.test(b.allocation) || typeof b.txid !== 'string') return nao('invalid')
+      return obj(await d.rpc('dogcity_citizen_paid_manual', { p_alloc: b.allocation, p_txid: b.txid, p_admin: admin, p_reason: texto(b.reason) || null }))
+    }
+    case 'capacity': {
+      const vagas = Number(b.max_slots)
+      const pote = Number(b.pool_dog)
+      if (!Number.isInteger(vagas) || !Number.isInteger(pote)) return nao('invalid')
+      const r = obj(await d.rpc('dogcity_citizen_capacity', { p_campaign: id, p_slots: vagas, p_pool: pote, p_admin: admin }))
+      if (r.ok === true && Number(r.approved) > 0) await cargosDevidos(d, 50).catch(() => null)
+      return r
+    }
+    case 'discord_retry':
+      return { ok: true, ...(await cargosDevidos(d, 50)) }
     case 'note':
     case 'contest_reply': {
       if (typeof b.citizen !== 'string' || !RE_UUID.test(b.citizen) || texto(b.reason).length < 3) return nao('invalid')

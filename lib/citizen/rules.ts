@@ -8,7 +8,7 @@ export const CAMPAIGN_ID = 'founding_s01'
 export const PROGRAM_NAME = 'DOG Citizen'
 
 /** ids ESTÁVEIS das dez missões (a ordem da tela vem de `ord` na definição) */
-export const MISSION_IDS = ['bitflow', 'kraken_hq', 'xverse', 'the_block', 'vincent_house', 'land', 'licence', 'dog_social', 'cathedral', 'sphere'] as const
+export const MISSION_IDS = ['bitflow', 'kraken_hq', 'xverse', 'the_block', 'vincent_house', 'land', 'licence', 'dog_social', 'cathedral', 'sphere', 'satoshi_plaza', 'ord_museum', 'casino_palace', 'goal_arena'] as const
 export type MissionId = (typeof MISSION_IDS)[number]
 export type MissionKind = 'link_out' | 'video' | 'interact' | 'play_start' | 'asset_land' | 'asset_licence' | 'social_post'
 
@@ -33,6 +33,7 @@ export interface MissionDef {
 }
 
 export type LandSource = 'mint' | 'snapshot'
+export type PayoutMode = 'manual' | 'batch'
 export type LicenceTier = 'personal' | 'commercial' | 'patron'
 
 export interface Rules {
@@ -45,11 +46,15 @@ export interface Rules {
   campaign_wallet: { address: string | null }
   fees: { btc_reserve_sats: number | null; max_fee_sats_per_batch: number | null; max_fee_rate: number | null }
   selection: { criterion: string | null }
-  review: { contest_days: number | null; rules_url: string | null }
-  payout: { confirmations: number | null; postage_sats: number | null }
+  /** auto_approve (063): a submissão limpa é aprovada na mesma transação */
+  review: { contest_days: number | null; rules_url: string | null; auto_approve: boolean }
+  /** mode (063): 'manual' = o admin paga e cola o txid (como os Drops); 'batch' = o lote em Runes da 055 */
+  payout: { mode: PayoutMode; confirmations: number | null; postage_sats: number | null }
   presence: { dwell_s: number; fresh_s: number; max_speed_mps: number; max_gap_s: number }
   video: { min_coverage: number; max_rate: number; beat_max_s: number; resume_s: number; hidden_counts: boolean }
   social: { min_len: number; max_reports: number }
+  /** x (063, 08/12): a conta do X conectada antes de entrar (um X por Citizen) e a idade mínima dela em dias */
+  x: { required: boolean; min_age_days: number }
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -70,7 +75,7 @@ const data = (v: unknown): string | null => (typeof v === 'string' && Number.isF
 /** A configuração conferida. O que não foi decidido (ou veio fora da forma) fica null e aparece em `pendencias`. */
 export function lerRegras(config: unknown): Rules {
   const c = obj(config)
-  const [h, l, li, w, f, s, r, p, pr, v, so] = ['holder', 'land', 'licence', 'campaign_wallet', 'fees', 'selection', 'review', 'payout', 'presence', 'video', 'social'].map((k) => obj(c[k]))
+  const [h, l, li, w, f, s, r, p, pr, v, so, xx] = ['holder', 'land', 'licence', 'campaign_wallet', 'fees', 'selection', 'review', 'payout', 'presence', 'video', 'social', 'x'].map((k) => obj(c[k]))
   return {
     starts_at: data(c.starts_at),
     ends_at: data(c.ends_at),
@@ -81,8 +86,8 @@ export function lerRegras(config: unknown): Rules {
     campaign_wallet: { address: txt(w!.address, 90) },
     fees: { btc_reserve_sats: int(f!.btc_reserve_sats, 1), max_fee_sats_per_batch: int(f!.max_fee_sats_per_batch, 1), max_fee_rate: num(f!.max_fee_rate) },
     selection: { criterion: txt(s!.criterion, 60) },
-    review: { contest_days: int(r!.contest_days, 0), rules_url: txt(r!.rules_url, 300) },
-    payout: { confirmations: int(p!.confirmations, 1), postage_sats: int(p!.postage_sats, 1) },
+    review: { contest_days: int(r!.contest_days, 0), rules_url: txt(r!.rules_url, 300), auto_approve: r!.auto_approve === true },
+    payout: { mode: p!.mode === 'manual' ? 'manual' : 'batch', confirmations: int(p!.confirmations, 1), postage_sats: int(p!.postage_sats, 1) },
     presence: {
       dwell_s: entre(pr!.dwell_s, 1, 600, 8),
       fresh_s: entre(pr!.fresh_s, 5, 120, 20),
@@ -97,17 +102,25 @@ export function lerRegras(config: unknown): Rules {
       hidden_counts: v!.hidden_counts === true,
     },
     social: { min_len: entre(so!.min_len, 1, 500, 20), max_reports: entre(so!.max_reports, 0, 50, 0) },
+    x: { required: xx!.required === true, min_age_days: entre(xx!.min_age_days, 0, 3650, 0) },
   }
 }
 
-/** O que AINDA falta decidir para a campanha abrir. A mesma lista de dogcity_citizen_rules_pending (055), com as missões de vídeo. */
+/**
+ * O que AINDA falta decidir para a campanha abrir. A mesma lista de dogcity_citizen_rules_pending (055, refeita na 063), com
+ * as missões de vídeo. No modo de pagamento 'manual' (063) os parâmetros do lote em Runes não se aplicam e as datas são
+ * opcionais; o bloco do snapshot só é pedido se o terreno do registro selado conta.
+ */
 export function pendencias(rules: Rules, missoes: readonly MissionDef[] = []): string[] {
   const p: string[] = []
   const falta = (nome: string, v: unknown): void => {
     if (v === null || v === undefined) p.push(nome)
   }
-  falta('starts_at', rules.starts_at)
-  falta('ends_at', rules.ends_at)
+  const manual = rules.payout.mode === 'manual'
+  if (!manual) {
+    falta('starts_at', rules.starts_at)
+    falta('ends_at', rules.ends_at)
+  }
   falta('terms_version', rules.terms_version)
   falta('holder.required', rules.holder.required)
   if (rules.holder.required === true) {
@@ -115,18 +128,20 @@ export function pendencias(rules: Rules, missoes: readonly MissionDef[] = []): s
     falta('holder.block', rules.holder.block)
   }
   falta('land.accept', rules.land.accept)
-  falta('land.snapshot_block', rules.land.snapshot_block)
+  if (!manual || (rules.land.accept ?? []).includes('snapshot')) falta('land.snapshot_block', rules.land.snapshot_block)
   falta('licence.tiers', rules.licence.tiers)
-  falta('licence.registry_version', rules.licence.registry_version)
-  falta('campaign_wallet.address', rules.campaign_wallet.address)
-  falta('fees.btc_reserve_sats', rules.fees.btc_reserve_sats)
-  falta('fees.max_fee_sats_per_batch', rules.fees.max_fee_sats_per_batch)
-  falta('fees.max_fee_rate', rules.fees.max_fee_rate)
   falta('selection.criterion', rules.selection.criterion)
   falta('review.contest_days', rules.review.contest_days)
-  falta('review.rules_url', rules.review.rules_url)
-  falta('payout.confirmations', rules.payout.confirmations)
-  falta('payout.postage_sats', rules.payout.postage_sats)
+  if (!manual) {
+    falta('licence.registry_version', rules.licence.registry_version)
+    falta('campaign_wallet.address', rules.campaign_wallet.address)
+    falta('fees.btc_reserve_sats', rules.fees.btc_reserve_sats)
+    falta('fees.max_fee_sats_per_batch', rules.fees.max_fee_sats_per_batch)
+    falta('fees.max_fee_rate', rules.fees.max_fee_rate)
+    falta('review.rules_url', rules.review.rules_url)
+    falta('payout.confirmations', rules.payout.confirmations)
+    falta('payout.postage_sats', rules.payout.postage_sats)
+  }
   if (rules.starts_at && rules.ends_at && Date.parse(rules.ends_at) <= Date.parse(rules.starts_at)) p.push('ends_at.after_starts_at')
   for (const m of missoes) if (m.enabled && m.kind === 'video' && !(m.config.videos ?? []).length) p.push(`mission.${m.id}.videos`)
   return p.sort()
@@ -134,6 +149,11 @@ export function pendencias(rules: Rules, missoes: readonly MissionDef[] = []): s
 
 /** dentro da janela da campanha (com as duas datas decididas) */
 export function naJanela(rules: Rules, agoraMs: number): boolean {
+  // modo manual (063): sem starts_at vale desde que a campanha abriu; sem ends_at, até fechar
+  if (rules.payout.mode === 'manual') {
+    if (rules.starts_at && agoraMs < Date.parse(rules.starts_at)) return false
+    return !(rules.ends_at && agoraMs >= Date.parse(rules.ends_at))
+  }
   if (!rules.starts_at || !rules.ends_at) return false
   return agoraMs >= Date.parse(rules.starts_at) && agoraMs < Date.parse(rules.ends_at)
 }
