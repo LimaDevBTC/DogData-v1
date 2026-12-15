@@ -127,6 +127,14 @@ export function lerCookieInicio(bruto: string | null): { nonce: string; verifica
 
 // ── a API do X (fetch injetado nos testes) ───────────────────────────────────────────────────────────────────────
 /** troca o código pelo token do usuário (cliente confidencial: Basic com id e segredo; só para ler quem é; não é guardado) */
+/**
+ * 15/12: a volta dava "X did not answer" sem rastro. Registra o status e a resposta de ERRO do X (nunca o token nem o código:
+ * a resposta de erro do X não os traz), cortada em 300 caracteres, para os logs da Vercel.
+ */
+export function avisarFalhaX(etapa: string, status: number, corpo: string): void {
+  console.error(`[citizen/x] ${etapa} falhou: status ${status} ${corpo.replace(/\s+/g, ' ').slice(0, 300)}`)
+}
+
 export async function trocarCodigo(cfg: XConfig, code: string, volta: string, verificador: string, f: Busca = fetch): Promise<string | null> {
   const r = await f(`${API}/oauth2/token`, {
     method: 'POST',
@@ -135,8 +143,9 @@ export async function trocarCodigo(cfg: XConfig, code: string, volta: string, ve
       Authorization: `Basic ${Buffer.from(`${encodeURIComponent(cfg.clientId)}:${encodeURIComponent(cfg.clientSecret)}`).toString('base64')}`,
     },
     body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: volta, code_verifier: verificador, client_id: cfg.clientId }).toString(),
-  }).catch(() => null)
-  if (!r?.ok) return null
+  }).catch((e: unknown) => (avisarFalhaX('token', 0, e instanceof Error ? e.message : String(e)), null))
+  if (!r) return null
+  if (!r.ok) return avisarFalhaX('token', r.status, await r.text().catch(() => '')), null
   const j = (await r.json().catch(() => null)) as { access_token?: unknown } | null
   return typeof j?.access_token === 'string' ? j.access_token : null
 }
@@ -155,8 +164,9 @@ const HANDLE = /^[A-Za-z0-9_]{1,15}$/
 
 /** lê o dono do token: uma leitura paga (users/me com created_at e public_metrics) */
 export async function quemSou(token: string, f: Busca = fetch): Promise<UsuarioX | null> {
-  const r = await f(`${API}/users/me?user.fields=created_at,public_metrics`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
-  if (!r?.ok) return null
+  const r = await f(`${API}/users/me?user.fields=created_at,public_metrics`, { headers: { Authorization: `Bearer ${token}` } }).catch((e: unknown) => (avisarFalhaX('users/me', 0, e instanceof Error ? e.message : String(e)), null))
+  if (!r) return null
+  if (!r.ok) return avisarFalhaX('users/me', r.status, await r.text().catch(() => '')), null
   const j = (await r.json().catch(() => null)) as { data?: { id?: unknown; username?: unknown; created_at?: unknown; public_metrics?: { followers_count?: unknown } } } | null
   const u = j?.data
   if (!u || typeof u.id !== 'string' || !ID.test(u.id) || typeof u.username !== 'string' || !HANDLE.test(u.username)) return null
