@@ -376,27 +376,26 @@ export function voltaDoX(req: Request, d: CitizenDeps, porta: PortaHttp, cfg: X.
     const q = new URL(req.url).searchParams
     const e = X.lerEstado(cfg.clientSecret, q.get('state'), d.agora())
     const host = e?.h ?? hostDaVolta(req, hostsPermitidos())
-    const limpa = { 'Set-Cookie': X.apagarCookie(host) }
-    const pag = (titulo: string, linhas: string[], links: Array<[string, string]>, status = 200) => pagina(titulo, linhas, links, status, limpa)
+    // 15/12 (fundador): sem página no meio. A volta leva direto ao jogo com o resultado em ?x_volta=; o jogo reabre o DOG
+    // Citizen no lugar em que o jogador estava e diz o que houve.
+    const jogo = (r: X.ResultadoVolta) => new Response(null, { status: 302, headers: { ...NO_STORE, Location: X.urlDoJogo(r), 'Set-Cookie': X.apagarCookie(host), 'Referrer-Policy': 'no-referrer' } })
     const ck = X.lerCookieInicio(lerCookie(req, X.COOKIE))
-    if (!e || !ck || ck.nonce !== e.n) return pag('This link expired', ['It was opened too late or in another browser. Go back to DOG CITY and tap Connect X again.'], [VOLTAR], 400)
-    if (q.get('error')) return pag('X not connected', ['The X window was closed before access was allowed. Nothing changed.'], [VOLTAR])
+    if (!e || !ck || ck.nonce !== e.n) return jogo('expirou')
+    if (q.get('error')) return jogo('cancelado')
     const code = q.get('code')
-    if (!code || code.length > 600) return pag('This link expired', ['Go back to DOG CITY and tap Connect X again.'], [VOLTAR], 400)
+    if (!code || code.length > 600) return jogo('expirou')
     const token = await X.trocarCodigo(cfg, code, X.urlDaVolta(e.h), ck.verificador, busca)
     const u = token ? await X.quemSou(token, busca) : null
-    if (!token || !u) return pag('X did not answer', ['Try again in a moment.'], [VOLTAR], 502)
+    if (!token || !u) return jogo('falhou')
     const r = (await d.rpc('dogcity_citizen_x_bind', { p_account: e.a, p_x_id: u.id, p_handle: u.handle, p_created_at: u.criadaEm, p_followers: u.seguidores })) as Record<string, unknown> | null
     if (r?.ok !== true) {
-      if (r?.why === 'x_in_use') return pag('X already linked', ['This X account is linked to another DOG CITY wallet. One X account per citizen.'], [VOLTAR], 409)
-      if (r?.why === 'x_already_linked') return pag('Another X is linked', [`This wallet is already linked to @${String(r.handle ?? '')}. One X account per citizen; to change it, ask DOG CITY support.`], [VOLTAR], 409)
-      return pag('Something went wrong', ['Try again in a moment.'], [VOLTAR], 503)
+      if (r?.why === 'x_in_use') return jogo('em_uso')
+      if (r?.why === 'x_already_linked') return jogo('outra')
+      return jogo('falhou')
     }
     const regra = await regraDoX(d)
     const dias = X.idadeEmDias(u.criadaEm, d.agora())
-    if (regra.min_age_days > 0 && dias < regra.min_age_days) {
-      return pag('X connected, but too new', [`Linked as @${u.handle}.`, `This X account is ${dias} days old. DOG Citizen needs an X account at least ${regra.min_age_days} days old.`], [VOLTAR])
-    }
-    return pag('X connected', [`Linked as @${u.handle}.`, 'You can close this tab, go back to the city and join DOG Citizen.'], [VOLTAR])
+    if (regra.min_age_days > 0 && dias < regra.min_age_days) return jogo('nova')
+    return jogo('ok')
   })
 }
