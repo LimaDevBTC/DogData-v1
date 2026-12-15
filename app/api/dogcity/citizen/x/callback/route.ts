@@ -1,12 +1,13 @@
-// DOG CITIZEN: o login com o X, a volta do X (confere e vincula a conta) (contrato em lib/citizen/http.ts e lib/citizen/README.md; regras na migração 064).
+// DOG CITIZEN x X (063, 08/12): a volta do X (vincula a conta do X à conta do jogo; um X por Citizen).
 import type { NextRequest } from 'next/server'
-import { xVoltar } from '@/lib/citizen/http'
+import { voltaDoX } from '@/lib/citizen/http'
 import { citizenDeps, portaHttp } from '@/lib/citizen/deps'
+import { xConfig } from '@/lib/citizen/x'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 20
 
 export function GET(req: NextRequest) {
-  return xVoltar(req, citizenDeps, portaHttp)
+  return voltaDoX(req, citizenDeps, portaHttp, xConfig())
 }

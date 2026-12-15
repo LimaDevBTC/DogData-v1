@@ -1,5 +1,84 @@
 # lib/citizen: DOG Citizen e a campanha Founding Citizens, Season 01 (30/11/2026)
 
+## Desde 07/12/2026: o Citizen é o ONBOARDING (migração 066, escrita como 063)
+
+Virar Citizen = **ter um terreno, uma licença e cumprir as missões**: as dez da 055 e quatro visitas da 066 (14 no total).
+Os **50 primeiros** Citizens ganham **20.000 $DOG cada (1.000.000 no total) + 500 DC Points + o cargo Citizen no Discord**. O que a 066 muda (só o X da 064 sai, ver abaixo):
+
+| | Antes (055) | Agora (066, a próxima versão da regra da founding_s01) |
+|---|---|---|
+| Pagamento | lote em Runes no node, 17 parâmetros para abrir | **manual, como os Drops**: o fundador envia e cola o txid em `/admin/citizen` → "To pay" |
+| Endereço de recebimento | segunda assinatura obrigatória | a **carteira da sessão** (a que assinou o login e guarda o lote); provar outro continua possível |
+| Aprovação | sempre pelo admin (reserved → reviewed → approved) | **automática** quando o cadastro não tem sinal; com sinal, o admin revisa como antes |
+| DC Points | nenhum | **500**, na aprovação, uma vez por carteira (`kind earn`, `source citizen`, `ref once:citizen`), fora do teto diário de 480 |
+| Discord | nada | login com Discord no DOG Phone; o bot põe a pessoa no servidor e dá o cargo Citizen na aprovação |
+| X (08/12) | nada | **obrigatório antes de entrar**: um X por Citizen, para sempre, com pelo menos **90 dias** de conta (`rules.x`); o filtro contra quem faria outra carteira para cumprir as missões de novo |
+| Datas | `starts_at` e `ends_at` obrigatórias | opcionais: vale desde que abre, até fechar ou acabar o orçamento |
+| Vídeos das missões | sem vídeo (missão bloqueada) | Kraken `kraken_dog_home` (52,8 s), Sphere `dog_army` (48,3 s) |
+| Missões | dez | **+4 visitas** (`interact`, alvo `visit_point`, a regra da Catedral): `satoshi_plaza` (0, 40, r 120), `ord_museum` (467,65, -270, r 70), `casino_palace` (304,06, 304,06, r 90), `goal_arena` (3067,78, 822,01, r 150). O ponto fica na porta de cada lugar (`vista.jogador` do catálogo do jogo) |
+
+O modo de pagamento é regra da campanha (`payout.mode`): `manual` ou `batch`. Com `batch` (ou sem o campo) tudo é como na
+055: as pendências, o lote, o painel. Nada do caminho do lote foi removido.
+
+### Para ligar (o fundador)
+
+1. Aplicar a **055** (se ainda não foi) e depois a **066** no SQL Editor. A 066 confere que a 055 e a 042 existem e grava a
+   regra nova como a próxima versão se a campanha nunca abriu e não tem inscrição, mesmo que a versão em vigor seja do admin
+   (na produção de 14/12 é a v2 de 09/12; vira a v3). Aberta ou com inscritos, a regra em vigor fica como está.
+   **Um X só:** a 066 aposenta a 064. Os vínculos de `dogcity_citizen_x_link` (0 na produção) passam para `dogcity_citizen_x`
+   pela conta, e as tabelas e funções da 064 são apagadas. Depois da 066 o rollback da 064 se recusa a rodar.
+2. Vercel do DogData: `CAMPAIGN_ENABLED=true`.
+3. `/admin/citizen` → **open** (as pendências mostram "none").
+4. **X (obrigatório, conta com 90 dias ou mais)**: as 2 chaves abaixo. Sem elas, com `x.required = true`, ninguém entra (`x_unavailable`):
+   ligue o X antes de abrir, ou grave `x.required = false` com `rules_set`.
+4b. Discord (opcional; sem ele o botão some e o resto funciona): as 5 chaves abaixo. O jogo hoje mostra só o convite.
+5. Pagar: `/admin/citizen` → **To pay** → enviar 20.000 DOG ao endereço → colar o txid → **mark paid**. Uma transação pode
+   pagar vários. Errou o txid: "fix txid" (pede motivo).
+
+Vagas: a 055 criou 100 vagas x 10.000; a 066 (só se a campanha nunca abriu) passa para 50 vagas x 20.000 = 1.000.000 DOG. **more slots** no painel aumenta (até 1.000) e promove a lista de
+espera em ordem, aprovando sozinho quem está limpo.
+
+### Discord: o app e o bot (uma vez, pelo dono do servidor)
+
+1. https://discord.com/developers/applications → **New Application** ("DOG CITY").
+2. **OAuth2** → Redirects: `https://dogcity.space/api/dogcity/citizen/discord/callback`,
+   `https://www.dogcity.space/api/dogcity/citizen/discord/callback`, `https://play.dogcity.space/api/dogcity/citizen/discord/callback`.
+   Copiar **Client ID** e **Client Secret**.
+3. **Bot** → Reset Token → copiar o **token**. Nenhuma intent privilegiada é necessária (o bot só usa REST).
+4. Pôr o bot no servidor: `https://discord.com/oauth2/authorize?client_id=<CLIENT_ID>&scope=bot&permissions=268435457`
+   (Manage Roles + Create Instant Invite).
+5. Server Settings → Roles: criar **Citizen** e arrastar o cargo do bot para **acima** do Citizen (senão:
+   `bot_missing_permissions`). Ativar o Developer Mode do Discord e copiar o ID do servidor e o ID do cargo.
+6. Vercel do DogData: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`,
+   `DISCORD_CITIZEN_ROLE_ID` e, opcional, `DISCORD_INVITE_URL` (o convite público, mostrado se o bot não conseguir pôr a pessoa
+   no servidor). Outro host de volta: `DISCORD_REDIRECT_HOSTS` (separados por vírgula, cada um também nos Redirects).
+
+Fluxo: o DOG Phone abre `GET /api/dogcity/citizen/discord` numa aba nova → Discord (escopos `identify guilds.join`) → volta em
+`/callback` → vincula (um Discord por conta, `dogcity_citizen_discord`) → põe no servidor (com o cargo se já é Citizen) →
+página curta. Quem vincula antes de se formar recebe o cargo na aprovação; se o bot falhar, ele tenta de novo quando a pessoa
+abre a tela (a cada 10 min no máximo) ou pelo botão **give the role again** do painel. O token do usuário não é guardado.
+
+### X: o app (uma vez; 08/12, pedido do Vava: "senão ela vai fazendo outra conta pra pegar os DOG")
+
+1. https://developer.x.com → Projects & Apps → o app da DOG CITY → **User authentication settings** → **OAuth 2.0**, tipo
+   **Web App** (cliente confidencial), permissão **Read**. Website: `https://dogcity.space`.
+2. Callback URIs: `https://dogcity.space/api/dogcity/citizen/x/callback`, `https://www.dogcity.space/api/dogcity/citizen/x/callback`,
+   `https://play.dogcity.space/api/dogcity/citizen/x/callback` (os mesmos hosts do Discord; `DISCORD_REDIRECT_HOSTS` vale para os dois).
+3. Copiar o **OAuth 2.0 Client ID** e o **Client Secret** (não a API Key/Secret do OAuth 1.0a).
+4. Vercel do DogData: `X_CLIENT_ID`, `X_CLIENT_SECRET`.
+
+Fluxo: o DOG Phone abre `GET /api/dogcity/citizen/x` numa aba nova (com a sessão da carteira) → X (OAuth 2.0 + PKCE, escopos
+`users.read tweet.read`) → volta em `/x/callback` → confere o `state` assinado e o cookie de uso único do mesmo navegador →
+troca o código → **uma** leitura de `GET /2/users/me` (id, @, `created_at`, seguidores) → vincula (`dogcity_citizen_x`: um X por
+conta e uma conta por X, para sempre; trocar só pelo suporte) → página curta. O token do X não é guardado. Conta com menos de
+`x.min_age_days` dias fica vinculada mas não entra (`x_too_new`); o jogo mostra quantos dias faltam. Custo: uma leitura paga
+do X por conexão (no pay-per-use de 12/2026, cerca de US$ 0,01; conferir no painel do X).
+
+Testes da 066: `lib/citizen/onboard.sql.test.ts` (PGlite, com o trecho do livro da 042), `lib/citizen/discord.test.ts`
+(Discord falso) e `lib/citizen/x.test.ts` (X falso). A bateria inteira do Citizen: 58 testes.
+
+---
+
 Missões verificadas na DOG CITY, uma credencial de participação e a infraestrutura para distribuir DOG nativo (Runes) a
 quem for selecionado. **Tudo nasce desligado**: `CAMPAIGN_ENABLED` e `MAINNET_PAYOUTS_ENABLED` ausentes, campanha em
 `draft`, migração 055 NÃO APLICADA. Nenhum DOG se moveu e nada aqui foi provado em mainnet.
@@ -16,7 +95,6 @@ DOG Citizen), **seleção** entre as vagas e **pagamento**.
 | `payout/bitcoin.ts`, `runestone.ts` | endereço, transação, PSBT sem assinatura; runestone: codificar, decifrar e simular a alocação |
 | `payout/lote.ts`, `verificar.ts` | o construtor do lote e o verificador independente (parte dos bytes) |
 | `payout/node.ts`, `operador.ts` | as portas para Bitcoin Core e ord, a conferência de saúde, e os quatro passos do serviço privado |
-| `supabase/migrations/064_dogcity_citizen_x.sql`, `x.ts` | o login com o X: uma conta do X (pelo id numérico) por cidadão, e a trava no banco que não deixa submeter sem ela quando `x.required` |
 | `scripts/citizen/payout.ts` | a linha de comando do operador (roda ao lado do node; sem chave, sem porta aberta) |
 | `app/admin/citizen/page.tsx` | o painel administrativo (`/admin/citizen`, atrás do portão de `lib/admin/gate.ts`) |
 
@@ -32,9 +110,8 @@ Sessão = cookie `dg_wallet` (a mesma do DOG Phone). Mesma origem, JSON com teto
 | `POST /api/dogcity/citizen/presence` | o rastro de posição que o jogo informa |
 | `POST /api/dogcity/citizen/event` | interação (`interact`) e início de player (`play_start`) |
 | `GET /api/dogcity/citizen/link` | o endpoint de saída: registra o clique e redireciona para um link OFICIAL da lista da missão |
+| `GET /api/dogcity/citizen/x` (+ `/x/callback`) | conectar o X (OAuth 2.0 + PKCE): o filtro contra conta duplicada, antes do `enroll` |
 | `POST /api/dogcity/citizen/video` | `start`, `beat`, `finish` da sessão de reprodução |
-| `GET /api/dogcity/citizen/x/start` | abre o login com o X (OAuth 2.0 com PKCE S256): sessão obrigatória, mesma origem, 302 para `x.com` |
-| `GET /api/dogcity/citizen/x/callback` | a volta do X: consome o `state` (uma vez, só do mesmo cidadão), lê a conta, revoga o token e vincula |
 | `GET/POST /api/admin/citizen` | o painel e as ações administrativas (404 para quem não é admin) |
 
 O navegador nunca escreve progresso validado, aprovação, valor, endereço congelado nem estado de pagamento.
@@ -131,8 +208,8 @@ Rune de teste. Nenhum DOG de verdade.
 
 ```
 PGLITE=<.../@electric-sql/pglite/dist/index.js> npx tsx --test \
-  lib/citizen/rules.test.ts lib/citizen/x.test.ts lib/citizen/citizen.sql.test.ts \
-  lib/citizen/payout/payout.test.ts lib/citizen/payout/operador.sql.test.ts     # 50 testes
+  lib/citizen/rules.test.ts lib/citizen/citizen.sql.test.ts lib/citizen/onboard.sql.test.ts lib/citizen/discord.test.ts \
+  lib/citizen/payout/payout.test.ts lib/citizen/payout/operador.sql.test.ts     # 52 testes
 ```
 
 Sem `PGLITE` os testes de SQL são PULADOS e não valem como aprovados.
@@ -147,12 +224,7 @@ trava `for update` da campanha é o que serializa no Postgres); qualquer coisa e
 1. Decidir cada pendência abaixo e gravar com `rules_set` e `mission_set` (o painel lista o que falta).
 2. Rodar `payout.ts inspect` no node e conferir versões, índices e que `mesma_cadeia.ok` é `true`.
 3. Ensaiar um lote em regtest com `ord` de verdade (etch de uma Rune de teste, `prepare`, assinar, `broadcast`, `monitor`).
-4. Aplicar a 055 e depois a 064 no SQL Editor (aditivas; rollback em `064_dogcity_citizen_x_rollback.sql` e
-   `055_dogcity_citizen_rollback.sql`, nessa ordem, que recusam rodar com dados).
-4a. Login com o X: no app do X (developer.x.com), OAuth 2.0 ligado, tipo "Web App" (cliente confidencial), callback
-   `https://play.dogcity.space/api/dogcity/citizen/x/callback`; na Vercel `X_CLIENT_ID` e `X_CLIENT_SECRET`
-   (`CITIZEN_X_REDIRECT` só se a volta for outra); crédito na conta da API (sem crédito o X responde 402 e o login falha
-   com `x_failed`, nunca aprova). Sem as chaves o botão responde `x_unavailable`.
+4. Aplicar a 055 no SQL Editor (aditiva; rollback em `055_dogcity_citizen_rollback.sql`, que recusa rodar com dados).
 5. Publicar este repositório; depois o jogo (`dogcity-mundo`, `src/cidadao/`).
 6. Carteira da campanha: confirmar o saldo com `payout.ts balance` (1.000.000 DOG confirmados e a reserva de BTC).
 7. `CAMPAIGN_ENABLED=true` e abrir pelo painel. As regras e as missões congelam nessa hora.
@@ -171,8 +243,6 @@ trava `for update` da campanha é o que serializa no Postgres); qualquer coisa e
 | `fees.btc_reserve_sats`, `max_fee_sats_per_batch`, `max_fee_rate` | a reserva em BTC e os tetos de taxa |
 | `payout.postage_sats`, `confirmations` | sats por saída (≥ 546 se houver endereço legado; 330 só com taproot/segwit) e confirmações |
 | `selection.criterion`, `review.contest_days` | o critério final dos 100 e o prazo de contestação |
-| `x.required` | exige a conta do X? Com `true`, uma conta do X por cidadão e os três limites abaixo |
-| `x.created_before`, `x.min_followers`, `x.min_posts` | a conta do X criada antes de quando, com quantos seguidores e quantos posts no mínimo (conferidos uma vez, no vínculo) |
 | `mission.kraken_hq.videos`, `mission.sphere.videos` | o vídeo elegível de cada uma (`id`, `version`, `duration_s`) |
 
 Candidatos de vídeo já servidos pelo jogo: Kraken `kraken_dog_home` (52,8 s, oficial). Sphere: `dog_army` (48,3 s),

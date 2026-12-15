@@ -8,7 +8,7 @@ const T0 = Date.parse('2026-12-01T12:00:00Z')
 
 test('configuração: o que não foi decidido fica pendente, e valor fora da forma não vira decisão', () => {
   const vazio = lerRegras({})
-  assert.equal(pendencias(vazio).length, 18)
+  assert.equal(pendencias(vazio).length, 17)
   assert.equal(naJanela(vazio, T0), false, 'sem datas a campanha nunca está na janela')
   const r = lerRegras({
     starts_at: '2026-12-10T00:00:00Z', ends_at: '2027-01-10T00:00:00Z', terms_version: 'v1',
