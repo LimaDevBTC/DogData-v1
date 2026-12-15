@@ -1,11 +1,11 @@
 # lib/citizen: DOG Citizen e a campanha Founding Citizens, Season 01 (30/11/2026)
 
-## Desde 07/12/2026: o Citizen é o ONBOARDING (migração 063)
+## Desde 07/12/2026: o Citizen é o ONBOARDING (migração 066, escrita como 063)
 
-Virar Citizen = **ter um terreno, uma licença e cumprir as missões**: as dez da 055 e quatro visitas da 063 (14 no total).
-Os **50 primeiros** Citizens ganham **20.000 $DOG cada (1.000.000 no total) + 500 DC Points + o cargo Citizen no Discord**. O que a 063 muda, sem apagar nada:
+Virar Citizen = **ter um terreno, uma licença e cumprir as missões**: as dez da 055 e quatro visitas da 066 (14 no total).
+Os **50 primeiros** Citizens ganham **20.000 $DOG cada (1.000.000 no total) + 500 DC Points + o cargo Citizen no Discord**. O que a 066 muda (só o X da 064 sai, ver abaixo):
 
-| | Antes (055) | Agora (063, regra v2 da founding_s01) |
+| | Antes (055) | Agora (066, a próxima versão da regra da founding_s01) |
 |---|---|---|
 | Pagamento | lote em Runes no node, 17 parâmetros para abrir | **manual, como os Drops**: o fundador envia e cola o txid em `/admin/citizen` → "To pay" |
 | Endereço de recebimento | segunda assinatura obrigatória | a **carteira da sessão** (a que assinou o login e guarda o lote); provar outro continua possível |
@@ -22,17 +22,20 @@ O modo de pagamento é regra da campanha (`payout.mode`): `manual` ou `batch`. C
 
 ### Para ligar (o fundador)
 
-1. Aplicar a **055** (se ainda não foi) e depois a **063** no SQL Editor. A 063 confere que a 055 e a 042 existem e só grava a
-   regra nova se ninguém decidiu nada antes (regras ainda na versão 1 da 055 e campanha nunca aberta).
+1. Aplicar a **055** (se ainda não foi) e depois a **066** no SQL Editor. A 066 confere que a 055 e a 042 existem e grava a
+   regra nova como a próxima versão se a campanha nunca abriu e não tem inscrição, mesmo que a versão em vigor seja do admin
+   (na produção de 14/12 é a v2 de 09/12; vira a v3). Aberta ou com inscritos, a regra em vigor fica como está.
+   **Um X só:** a 066 aposenta a 064. Os vínculos de `dogcity_citizen_x_link` (0 na produção) passam para `dogcity_citizen_x`
+   pela conta, e as tabelas e funções da 064 são apagadas. Depois da 066 o rollback da 064 se recusa a rodar.
 2. Vercel do DogData: `CAMPAIGN_ENABLED=true`.
 3. `/admin/citizen` → **open** (as pendências mostram "none").
-4. **X (obrigatório na regra v2)**: as 2 chaves abaixo. Sem elas, com `x.required = true`, ninguém entra (`x_unavailable`):
+4. **X (obrigatório, conta com 90 dias ou mais)**: as 2 chaves abaixo. Sem elas, com `x.required = true`, ninguém entra (`x_unavailable`):
    ligue o X antes de abrir, ou grave `x.required = false` com `rules_set`.
 4b. Discord (opcional; sem ele o botão some e o resto funciona): as 5 chaves abaixo. O jogo hoje mostra só o convite.
 5. Pagar: `/admin/citizen` → **To pay** → enviar 20.000 DOG ao endereço → colar o txid → **mark paid**. Uma transação pode
    pagar vários. Errou o txid: "fix txid" (pede motivo).
 
-Vagas: a 055 criou 100 vagas x 10.000; a 063 (só se a campanha nunca abriu) passa para 50 vagas x 20.000 = 1.000.000 DOG. **more slots** no painel aumenta (até 1.000) e promove a lista de
+Vagas: a 055 criou 100 vagas x 10.000; a 066 (só se a campanha nunca abriu) passa para 50 vagas x 20.000 = 1.000.000 DOG. **more slots** no painel aumenta (até 1.000) e promove a lista de
 espera em ordem, aprovando sozinho quem está limpo.
 
 ### Discord: o app e o bot (uma vez, pelo dono do servidor)
@@ -71,7 +74,7 @@ conta e uma conta por X, para sempre; trocar só pelo suporte) → página curta
 `x.min_age_days` dias fica vinculada mas não entra (`x_too_new`); o jogo mostra quantos dias faltam. Custo: uma leitura paga
 do X por conexão (no pay-per-use de 12/2026, cerca de US$ 0,01; conferir no painel do X).
 
-Testes da 063: `lib/citizen/onboard.sql.test.ts` (PGlite, com o trecho do livro da 042), `lib/citizen/discord.test.ts`
+Testes da 066: `lib/citizen/onboard.sql.test.ts` (PGlite, com o trecho do livro da 042), `lib/citizen/discord.test.ts`
 (Discord falso) e `lib/citizen/x.test.ts` (X falso). A bateria inteira do Citizen: 58 testes.
 
 ---

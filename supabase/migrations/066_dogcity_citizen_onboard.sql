@@ -1,5 +1,15 @@
--- Migration 063: DOG CITIZEN vira o ONBOARDING da cidade (07/12/2026). NÃO APLICADA. Depende da 055 (citizen), da 042
--- (dc_points) e da 046 (dogcity_phone_account). Aditiva: nenhuma tabela some, nenhuma linha é apagada.
+-- Migration 066: DOG CITIZEN vira o ONBOARDING da cidade (escrita como 063 em 07/12/2026; renumerada porque a 063 da main é
+-- outra). NÃO APLICADA. Depende da 055 (citizen), da 042 (dc_points) e da 046 (dogcity_phone_account); se a 064 (o primeiro
+-- login com o X) estiver aplicada, esta a substitui (seção 2c).
+--
+-- REVISÃO DE 14/12 (Bitmax, DogData #153), decisões do fundador: 20.000 DOG x 50 vagas (1.000.000) e X com 90 dias de conta.
+--   1. A semente (seção 10) grava a regra nova como a PRÓXIMA versão sempre que a campanha nunca abriu (opened_at nulo) e
+--      não tem inscrição, mesmo que a versão em vigor seja do admin (a v2 de 09/12 da produção, com os três limites do X).
+--   2. Um X só: o da 064 (dogcity_citizen_x_link, por cidadão, depois da inscrição) sai. O que houver nele vai para
+--      dogcity_citizen_x (por conta), as funções e as tabelas da 064 são apagadas e a submissão da 055 volta sem a trava
+--      antiga; a trava do X passa a ser só a de dogcity_citizen_submit_onboard (idade da conta, rules.x.min_age_days).
+--   3. A função de vincular chama dogcity_citizen_x_bind (não tem mais o nome da tabela da 064).
+--   4. O rollback da 064 se recusa a rodar depois desta (ele devolveria funções que a 066 substituiu).
 --
 -- O QUE MUDA (pedido do Vava, 07/12): virar Citizen = ter um terreno, uma licença e cumprir as missões. Quem se forma ganha
 --   1. 10.000 $DOG, pagos À MÃO como os Drops (o fundador envia e cola o txid no painel; nada de lote em Runes obrigatório);
@@ -30,8 +40,8 @@ begin;
 
 do $$
 begin
-  if to_regclass('public.dogcity_citizen_campaign') is null then raise exception '063: apply 055 first (dogcity_citizen_*)'; end if;
-  if to_regclass('public.dc_points_ledger') is null then raise exception '063: apply 042 first (dc_points_*)'; end if;
+  if to_regclass('public.dogcity_citizen_campaign') is null then raise exception '066: apply 055 first (dogcity_citizen_*)'; end if;
+  if to_regclass('public.dc_points_ledger') is null then raise exception '066: apply 042 first (dc_points_*)'; end if;
 end
 $$;
 
@@ -73,6 +83,32 @@ create table if not exists public.dogcity_citizen_x (
   checked_at timestamptz not null default now()
 );
 alter table public.dogcity_citizen_x enable row level security;
+
+-- ── 2c. um X só: a 064 sai (14/12) ─────────────────────────────────────────────────────────────────────────────────
+-- Na produção a 064 está aplicada com 0 vínculos. Se houver algum, ele passa para a tabela nova pela conta do cidadão (o mesmo
+-- X e a mesma conta; um X que já esteja em outra conta fica de fora e vai para a auditoria). Depois as funções e as tabelas
+-- da 064 são apagadas: nada no site as chama mais.
+do $$
+declare n_velho int; n_novo int;
+begin
+  if to_regclass('public.dogcity_citizen_x_link') is not null then
+    select count(*) into n_velho from public.dogcity_citizen_x_link;
+    insert into public.dogcity_citizen_x (account, x_id, x_handle, x_created_at, followers, linked_at, checked_at)
+      select e.account, l.x_user_id, l.x_username, l.x_created_at, l.followers, l.linked_at, l.linked_at
+        from public.dogcity_citizen_x_link l join public.dogcity_citizen_enrollment e on e.id = l.citizen
+      on conflict do nothing;
+    get diagnostics n_novo = row_count;
+    perform public.dogcity_citizen_log('migration:066', 'x_064_retired', null, null, jsonb_build_object('rows', n_velho, 'moved', n_novo));
+    if n_velho <> n_novo then raise notice '066: % X links from 064 were not moved (already in use): see the audit', n_velho - n_novo; end if;
+  end if;
+end
+$$;
+drop function if exists public.dogcity_citizen_x_oauth_issue(uuid, text, text, int, int);
+drop function if exists public.dogcity_citizen_x_oauth_consume(uuid, text);
+drop function if exists public.dogcity_citizen_x_link_set(text, uuid, text, text, timestamptz, int, int);
+drop function if exists public.dogcity_citizen_x_of(uuid);
+drop table if exists public.dogcity_citizen_x_link;
+drop table if exists public.dogcity_citizen_x_oauth;
 
 -- ── 3. as regras: o que é pendência depende do modo de pagamento ───────────────────────────────────────────────
 -- Modo 'manual': decidem-se os termos, quem pode (saldo, terreno, licença), o critério e o prazo de contestação. As datas são
@@ -213,6 +249,20 @@ begin
   dc := public.dogcity_citizen_on_approved(p_alloc);
   perform public.dogcity_citizen_log('system', 'alloc_auto_approved', a.campaign_id, a.id::text, jsonb_build_object('slot', a.slot, 'dc', dc));
   return jsonb_build_object('ok', true, 'dc', dc);
+end;
+$$;
+
+-- A submissão da 055 sem a trava da 064 (que procurava o vínculo antigo): o X agora é conferido em submit_onboard, abaixo.
+create or replace function public.dogcity_citizen_submit_full(p_citizen uuid, p_land text, p_licence text) returns jsonb
+language plpgsql as $$
+declare r jsonb;
+begin
+  r := public.dogcity_citizen_submit(p_citizen, p_land, p_licence);
+  if (r ->> 'ok')::boolean and (r ->> 'fresh')::boolean then
+    insert into public.dogcity_citizen_submission_asset (citizen, land_asset, licence_asset) values (p_citizen, p_land, p_licence)
+      on conflict (citizen) do nothing;
+  end if;
+  return r;
 end;
 $$;
 
@@ -423,7 +473,7 @@ $$;
 
 -- vincula o X da conta. Um X serve a UMA conta ('x_in_use'); a conta que já tem outro X não troca ('x_already_linked');
 -- o mesmo X de novo só atualiza o @ e os números.
-create or replace function public.dogcity_citizen_x_link(p_account uuid, p_x_id text, p_handle text, p_created_at timestamptz, p_followers integer) returns jsonb
+create or replace function public.dogcity_citizen_x_bind(p_account uuid, p_x_id text, p_handle text, p_created_at timestamptz, p_followers integer) returns jsonb
 language plpgsql as $$
 declare antes public.dogcity_citizen_x;
 begin
@@ -510,19 +560,27 @@ language sql stable as $$
 $$;
 
 -- ── 10. a founding_s01 vira o onboarding ───────────────────────────────────────────────────────────────────────
--- Só se a campanha nunca abriu e as regras ainda são as da migração (versão 1): decisões já tomadas não são sobrescritas.
+-- A regra nova entra como a PRÓXIMA versão se a campanha nunca abriu (opened_at nulo) e não tem nenhuma inscrição, venha a
+-- versão em vigor da 055 (v1, banco novo) ou do admin (a v2 de 09/12 da produção, com created_before, 20 seguidores e 50
+-- posts). Aberta, ou com alguém inscrito, nada é sobrescrito: a migração avisa e segue. Rodar de novo não grava outra versão.
 do $$
-declare c public.dogcity_citizen_campaign; r public.dogcity_citizen_campaign_rule;
+declare c public.dogcity_citizen_campaign; r public.dogcity_citizen_campaign_rule; v int; inscritos int;
 begin
   select * into c from public.dogcity_citizen_campaign where id = 'founding_s01' for update;
-  if not found then raise notice '063: founding_s01 not found, nothing seeded'; return; end if;
+  if not found then raise notice '066: founding_s01 not found, nothing seeded'; return; end if;
   select * into r from public.dogcity_citizen_campaign_rule where campaign_id = c.id and version = c.rules_version;
-  if c.opened_at is not null or c.rules_version is distinct from 1 or r.created_by is distinct from 'migration:055' then
-    raise notice '063: founding_s01 rules were already decided (version %, opened %): left untouched', c.rules_version, c.opened_at;
+  select count(*) into inscritos from public.dogcity_citizen_enrollment where campaign_id = c.id;
+  if r.created_by = 'migration:066' then
+    raise notice '066: founding_s01 already on the 066 rules (version %): nothing to do', c.rules_version;
     return;
   end if;
+  if c.opened_at is not null or inscritos > 0 then
+    raise notice '066: founding_s01 already opened (%) or has % enrollments: rules left untouched (version %)', c.opened_at, inscritos, c.rules_version;
+    return;
+  end if;
+  select coalesce(max(version), 0) + 1 into v from public.dogcity_citizen_campaign_rule where campaign_id = c.id;
   insert into public.dogcity_citizen_campaign_rule (campaign_id, version, config, created_by, note)
-  values (c.id, 2, '{
+  values (c.id, v, '{
     "starts_at": null, "ends_at": null, "terms_version": "citizen-2026-12",
     "holder": { "required": false, "min_dog": null, "block": null },
     "land": { "accept": ["mint", "snapshot"], "snapshot_block": 840000 },
@@ -536,25 +594,26 @@ begin
     "video": { "min_coverage": 0.97, "max_rate": 1.05, "beat_max_s": 15, "resume_s": 7200, "hidden_counts": false },
     "social": { "min_len": 20, "max_reports": 0 },
     "x": { "required": true, "min_age_days": 90 }
-  }'::jsonb, 'migration:063', 'onboarding: manual payout like the Drops, automatic approval, 500 DC and the Discord role');
-  -- 07/12 (dogdamassa): o premio e' 1M para os 50 primeiros Citizens, 20.000 DOG cada (antes 100 x 10.000); o check
-  -- reward_dog * max_slots <= pool_dog da 055 fecha certinho em 1.000.000. Nenhuma alocacao existe: a campanha nunca abriu.
-  update public.dogcity_citizen_campaign set rules_version = 2, name = 'Founding Citizens · Season 01', reward_dog = 20000, max_slots = 50, pool_dog = 1000000, updated_at = now() where id = c.id;
+  }'::jsonb, 'migration:066',
+  'onboarding (founder, 14/12): 20,000 DOG x 50 slots, X account at least 90 days old, manual payout like the Drops, automatic approval, 500 DC');
+  -- o check reward_dog * max_slots <= pool_dog da 055 fecha certinho em 1.000.000 (antes 100 x 10.000)
+  update public.dogcity_citizen_campaign set rules_version = v, name = 'Founding Citizens · Season 01', reward_dog = 20000, max_slots = 50, pool_dog = 1000000, updated_at = now() where id = c.id;
   -- os dois vídeos que o jogo já serve (sem vídeo configurado a missão ficava bloqueada e a campanha não abria)
   update public.dogcity_citizen_mission_def set config = jsonb_set(config, '{videos}', '[{"id": "kraken_dog_home", "version": 1, "duration_s": 52.8}]'::jsonb), version = version + 1
    where campaign_id = c.id and id = 'kraken_hq' and jsonb_array_length(coalesce(config -> 'videos', '[]'::jsonb)) = 0;
   update public.dogcity_citizen_mission_def set config = jsonb_set(config, '{videos}', '[{"id": "dog_army", "version": 1, "duration_s": 48.3}]'::jsonb), version = version + 1
    where campaign_id = c.id and id = 'sphere' and jsonb_array_length(coalesce(config -> 'videos', '[]'::jsonb)) = 0;
-  -- quatro visitas novas (07/12, pedido do dogdamassa: "visitar mais lugares"), com a mesma regra da Catedral: o ponto de
-  -- visita na porta de cada lugar (vista.jogador do catalogo do jogo) e a permanencia conferida aqui, pelo rastro na zona
+  -- quatro visitas novas (07/12, "visitar mais lugares"), com a mesma regra da Catedral: o ponto de visita na porta de cada
+  -- lugar (vista.jogador do catalogo do jogo) e a permanencia conferida aqui, pelo rastro na zona
   insert into public.dogcity_citizen_mission_def (campaign_id, id, ord, kind, config) values
     (c.id, 'satoshi_plaza', 11, 'interact', '{"zone": {"x": 0, "z": 40, "r": 120}, "targets": ["visit_point"]}'),
     (c.id, 'ord_museum', 12, 'interact', '{"zone": {"x": 467.65, "z": -270, "r": 70}, "targets": ["visit_point"]}'),
     (c.id, 'casino_palace', 13, 'interact', '{"zone": {"x": 304.06, "z": 304.06, "r": 90}, "targets": ["visit_point"]}'),
     (c.id, 'goal_arena', 14, 'interact', '{"zone": {"x": 3067.78, "z": 822.01, "r": 150}, "targets": ["visit_point"]}')
   on conflict (campaign_id, id) do nothing;
-  perform public.dogcity_citizen_log('migration:063', 'rules_set', c.id, '2', jsonb_build_object('pending', to_jsonb(public.dogcity_citizen_rules_pending(
-    (select config from public.dogcity_citizen_campaign_rule where campaign_id = c.id and version = 2)))));
+  perform public.dogcity_citizen_log('migration:066', 'rules_set', c.id, v::text, jsonb_build_object('from_version', c.rules_version,
+    'from_created_by', r.created_by, 'pending', to_jsonb(public.dogcity_citizen_rules_pending(
+    (select config from public.dogcity_citizen_campaign_rule where campaign_id = c.id and version = v)))));
 end
 $$;
 

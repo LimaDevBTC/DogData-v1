@@ -63,7 +63,7 @@ async function cena(): Promise<Cena> {
     await db.sql(`insert into public.dogcity_profiles (address, handle) values ($1, $2)`, [a, `user${i}`])
     // o X (08/12): conectado antes de entrar, com 2 anos de conta
     const c = (await db.rpc('dogcity_phone_account_of', { p_address: a, p_create: true })) as string
-    const lx = (await db.rpc('dogcity_citizen_x_link', { p_account: c, p_x_id: XID(i), p_handle: `user${i}`, p_created_at: ANOS_ATRAS(2), p_followers: 10 })) as Record<string, unknown>
+    const lx = (await db.rpc('dogcity_citizen_x_bind', { p_account: c, p_x_id: XID(i), p_handle: `user${i}`, p_created_at: ANOS_ATRAS(2), p_followers: 10 })) as Record<string, unknown>
     assert.equal(lx.ok, true, JSON.stringify(lx))
     const r = await inscrever(d, a, { terms: 'citizen-2026-12' })
     assert.equal(r.ok, true, JSON.stringify(r))
@@ -284,20 +284,20 @@ test('063: o X antes de entrar: sem X recusa, X novo recusa, um X por conta para
   assert.deepEqual(v0?.x, { enabled: true, required: true, min_age_days: 90, linked: false, handle: null, age_days: null, ok: false })
   assert.equal(((await inscrever(d, a, { terms: 'citizen-2026-12' })) as { why?: string }).why, 'x_required')
   // conta do X com 10 dias: conecta, mas não entra
-  const novo = (await db.rpc('dogcity_citizen_x_link', { p_account: c1, p_x_id: XID(901), p_handle: 'semx', p_created_at: new Date(Date.now() - 10 * 86_400_000).toISOString(), p_followers: 3 })) as Record<string, unknown>
+  const novo = (await db.rpc('dogcity_citizen_x_bind', { p_account: c1, p_x_id: XID(901), p_handle: 'semx', p_created_at: new Date(Date.now() - 10 * 86_400_000).toISOString(), p_followers: 3 })) as Record<string, unknown>
   assert.equal(novo.ok, true)
   assert.equal(((await inscrever(d, a, { terms: 'citizen-2026-12' })) as { why?: string }).why, 'x_too_new')
   // trocar de X na mesma conta: recusado (o X antigo nunca fica livre para outra carteira)
-  const troca = (await db.rpc('dogcity_citizen_x_link', { p_account: c1, p_x_id: XID(902), p_handle: 'outro', p_created_at: ANOS_ATRAS(3), p_followers: 3 })) as Record<string, unknown>
+  const troca = (await db.rpc('dogcity_citizen_x_bind', { p_account: c1, p_x_id: XID(902), p_handle: 'outro', p_created_at: ANOS_ATRAS(3), p_followers: 3 })) as Record<string, unknown>
   assert.equal(troca.why, 'x_already_linked')
   assert.equal(troca.handle, 'semx')
   // o mesmo X em outra carteira: recusado
   const b = end(903)
   const c2 = (await db.rpc('dogcity_phone_account_of', { p_address: b, p_create: true })) as string
-  assert.equal(((await db.rpc('dogcity_citizen_x_link', { p_account: c2, p_x_id: XID(901), p_handle: 'semx', p_created_at: ANOS_ATRAS(3), p_followers: 3 })) as Record<string, unknown>).why, 'x_in_use')
-  assert.equal(((await db.rpc('dogcity_citizen_x_link', { p_account: c2, p_x_id: 'abc', p_handle: 'semx', p_created_at: ANOS_ATRAS(3), p_followers: 3 })) as Record<string, unknown>).why, 'invalid')
+  assert.equal(((await db.rpc('dogcity_citizen_x_bind', { p_account: c2, p_x_id: XID(901), p_handle: 'semx', p_created_at: ANOS_ATRAS(3), p_followers: 3 })) as Record<string, unknown>).why, 'x_in_use')
+  assert.equal(((await db.rpc('dogcity_citizen_x_bind', { p_account: c2, p_x_id: 'abc', p_handle: 'semx', p_created_at: ANOS_ATRAS(3), p_followers: 3 })) as Record<string, unknown>).why, 'invalid')
   // o mesmo X de novo na mesma conta (o X mandou a data certa): atualiza e entra
-  const de_novo = (await db.rpc('dogcity_citizen_x_link', { p_account: c1, p_x_id: XID(901), p_handle: 'semx_2', p_created_at: ANOS_ATRAS(1), p_followers: 4 })) as Record<string, unknown>
+  const de_novo = (await db.rpc('dogcity_citizen_x_bind', { p_account: c1, p_x_id: XID(901), p_handle: 'semx_2', p_created_at: ANOS_ATRAS(1), p_followers: 4 })) as Record<string, unknown>
   assert.equal(de_novo.ok, true)
   assert.equal(de_novo.handle, 'semx_2')
   const v1 = await visao(d, a)
@@ -311,4 +311,112 @@ test('063: o X antes de entrar: sem X recusa, X novo recusa, um X por conta para
   await db.sql(`insert into public.dogcity_profiles (address, handle) values ($1, $2)`, [z, 'semchave'])
   assert.equal(((await inscrever(semChaves, z, { terms: 'citizen-2026-12' })) as { why?: string }).why, 'x_unavailable')
   assert.equal((await visao(semChaves, z))?.x.enabled, false)
+})
+
+// ── 066 por cima da produção (revisão do Bitmax, 14/12) ─────────────────────────────────────────────────────────────
+// O estado lido na produção em 14/12: founding_s01 em draft, opened_at nulo, regra v2 do admin (09/12) com os três limites do
+// X da 064, 10.000 x 100, 0 inscrições, 0 vínculos do X e as 10 missões da 055.
+const MIGRACAO_066 = '066_dogcity_citizen_onboard.sql'
+const lerMigracao = async (nome: string): Promise<string> => {
+  const { readFileSync } = await import('node:fs')
+  return readFileSync(new URL(`../../supabase/migrations/${nome}`, import.meta.url), 'utf8')
+}
+async function producaoDe1412(): Promise<BancoLocal> {
+  const db = await abrirBancoLocal(PGLITE!, { ate: MIGRACAO_066 })
+  await db.sql(
+    `insert into public.dogcity_citizen_campaign_rule (campaign_id, version, config, created_by, note)
+     select campaign_id, 2, config || '{"x": {"required": true, "created_before": "2026-06-01T00:00:00Z", "min_followers": 20, "min_posts": 50}}'::jsonb,
+            'admin:fundador', 'X do Citizen (09/12)'
+       from public.dogcity_citizen_campaign_rule where campaign_id = $1 and version = 1`,
+    [C],
+  )
+  await db.sql(`update public.dogcity_citizen_campaign set rules_version = 2 where id = $1`, [C])
+  const [c] = await db.sql(`select state, opened_at, reward_dog, max_slots, pool_dog from public.dogcity_citizen_campaign where id = $1`, [C])
+  assert.deepEqual(c, { state: 'draft', opened_at: null, reward_dog: 10000, max_slots: 100, pool_dog: 1000000 })
+  assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_mission_def where campaign_id = $1`, [C]))[0]!.n, 10)
+  return db
+}
+
+test('066 sobre a produção de 14/12: a v2 do admin vira a v3 (20.000 x 50, X de 90 dias, manual, 14 missões), um X só, e abre', { skip: pular }, async () => {
+  const db = await producaoDe1412()
+  await db.exec(await lerMigracao(MIGRACAO_066))
+  const [c] = await db.sql(`select rules_version, reward_dog, max_slots, pool_dog, opened_at from public.dogcity_citizen_campaign where id = $1`, [C])
+  assert.deepEqual(c, { rules_version: 3, reward_dog: 20000, max_slots: 50, pool_dog: 1000000, opened_at: null })
+  const [r] = await db.sql(`select created_by, config from public.dogcity_citizen_campaign_rule where campaign_id = $1 and version = 3`, [C])
+  assert.equal(r!.created_by, 'migration:066')
+  const cfg = r!.config as Record<string, Record<string, unknown>> & { terms_version: string }
+  assert.deepEqual(cfg.x, { required: true, min_age_days: 90 }, 'os três limites da 064 saem')
+  assert.equal(cfg.payout.mode, 'manual')
+  assert.equal(cfg.terms_version, 'citizen-2026-12')
+  assert.deepEqual((await db.sql(`select public.dogcity_citizen_rules_pending(config) p from public.dogcity_citizen_campaign_rule where campaign_id = $1 and version = 3`, [C]))[0]!.p, [])
+  const ids = (await db.sql(`select id from public.dogcity_citizen_mission_def where campaign_id = $1 and enabled order by ord`, [C])).map((m) => m.id)
+  assert.equal(ids.length, 14)
+  for (const m of ['satoshi_plaza', 'ord_museum', 'casino_palace', 'goal_arena']) assert.ok(ids.includes(m), m)
+  // a v2 do admin continua no histórico (as regras só crescem)
+  assert.equal((await db.sql(`select created_by from public.dogcity_citizen_campaign_rule where campaign_id = $1 and version = 2`, [C]))[0]!.created_by, 'admin:fundador')
+  // um X só: as tabelas e as funções da 064 saíram; nenhuma função tem o nome de tabela da 064
+  for (const t of ['dogcity_citizen_x_link', 'dogcity_citizen_x_oauth']) assert.equal((await db.sql(`select to_regclass('public.' || $1) t`, [t]))[0]!.t, null, t)
+  const fns = (await db.sql(`select proname from pg_proc where proname like 'dogcity_citizen_x%' order by 1`)).map((f) => f.proname)
+  assert.deepEqual(fns, ['dogcity_citizen_x_bind'])
+  const src = (await db.sql(`select prosrc from pg_proc where proname = 'dogcity_citizen_submit_full'`))[0]!.prosrc as string
+  assert.ok(!src.includes('x_link'), 'a submissão da 055 não procura mais o vínculo da 064')
+  // rodar de novo não grava outra versão
+  await db.exec(await lerMigracao(MIGRACAO_066))
+  assert.equal((await db.sql(`select max(version)::int v from public.dogcity_citizen_campaign_rule where campaign_id = $1`, [C]))[0]!.v, 3)
+  // o rollback da 064 se recusa depois da 066
+  await assert.rejects(db.exec(await lerMigracao('064_dogcity_citizen_x_rollback.sql')), /066/)
+  // e abre sem pendência; um cidadão com X de 2 anos entra, cumpre e vira Citizen na hora com os 20.000
+  const posses = new Map<string, Posse | null>()
+  let n = 0
+  const d: AdminDeps = {
+    rpc: db.rpc,
+    enabled: true,
+    mainnetPayouts: false,
+    dominio: 'play.dogcity.space',
+    agora: () => Date.now(),
+    nonce: () => (++n).toString(16).padStart(32, '0'),
+    assinaturaValida: () => false,
+    posse: async (a) => (posses.has(a) ? posses.get(a)! : { lotsFrom: null, lots: [] }),
+    discord: null,
+    xLigado: true,
+  }
+  assert.deepEqual(await agirAdmin(d, ADMIN, { action: 'campaign_state', to: 'open', reason: 'teste' }), { ok: true, state: 'open' })
+  const a = end(1)
+  await db.sql(`insert into public.dogcity_profiles (address, handle) values ($1, 'prod1')`, [a])
+  const conta = (await db.rpc('dogcity_phone_account_of', { p_address: a, p_create: true })) as string
+  assert.equal(((await db.rpc('dogcity_citizen_x_bind', { p_account: conta, p_x_id: XID(1), p_handle: 'prod1', p_created_at: ANOS_ATRAS(2), p_followers: 0 })) as Record<string, unknown>).ok, true)
+  assert.equal((await inscrever(d, a, { terms: 'citizen-2026-12' })).ok, true)
+  const [{ id }] = (await db.sql(`select e.id from public.dogcity_citizen_enrollment e where e.account = $1`, [conta])) as [{ id: string }]
+  await db.sql(
+    `insert into public.dogcity_citizen_mission_progress (citizen, mission, def_version) select $1, m.id, m.version from public.dogcity_citizen_mission_def m where m.campaign_id = $2 and m.enabled`,
+    [id, C],
+  )
+  posses.set(a, { lotsFrom: 'mint', lots: [{ lot: 'S01-Q01-B0001-L001', tier: 'personal' }] })
+  const s = await solicitar(d, a)
+  assert.equal(s.ok, true, JSON.stringify(s))
+  const [al] = await db.sql(`select state, amount_dog from public.dogcity_citizen_allocation where citizen = $1`, [id])
+  assert.deepEqual(al, { state: 'approved', amount_dog: 20000 })
+  await db.fechar()
+})
+
+test('066 com alguém já inscrito: a regra em vigor fica como está e o X da 064 passa para a tabela nova', { skip: pular }, async () => {
+  const db = await producaoDe1412()
+  const a = end(2)
+  const conta = (await db.rpc('dogcity_phone_account_of', { p_address: a, p_create: true })) as string
+  const [{ id }] = (await db.sql(
+    `insert into public.dogcity_citizen_enrollment (campaign_id, account, login_address, terms_version) values ($1, $2, $3, 't1') returning id`,
+    [C, conta, a],
+  )) as [{ id: string }]
+  await db.sql(
+    `insert into public.dogcity_citizen_x_link (citizen, campaign_id, x_user_id, x_username, x_created_at, followers, posts) values ($1, $2, $3, 'velho', $4, 30, 60)`,
+    [id, C, XID(2), ANOS_ATRAS(4)],
+  )
+  await db.exec(await lerMigracao(MIGRACAO_066))
+  assert.deepEqual((await db.sql(`select rules_version, reward_dog, max_slots from public.dogcity_citizen_campaign where id = $1`, [C]))[0], { rules_version: 2, reward_dog: 10000, max_slots: 100 })
+  const [x] = await db.sql(`select account, x_id, x_handle, followers from public.dogcity_citizen_x`)
+  assert.deepEqual(x, { account: conta, x_id: XID(2), x_handle: 'velho', followers: 30 })
+  assert.equal((await db.sql(`select to_regclass('public.dogcity_citizen_x_link') t`))[0]!.t, null)
+  const [log] = await db.sql(`select detail from public.dogcity_citizen_audit where action = 'x_064_retired'`)
+  assert.deepEqual(log!.detail, { rows: 1, moved: 1 })
+  await db.fechar()
 })

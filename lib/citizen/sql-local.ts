@@ -24,12 +24,15 @@ export interface BancoLocal {
   rpc: Rpc
   /** SQL direto (só para o teste arrumar o cenário e conferir as tabelas) */
   sql(texto: string, params?: unknown[]): Promise<Array<Record<string, unknown>>>
+  /** um arquivo SQL inteiro (uma migração), como o painel do Supabase roda */
+  exec(texto: string): Promise<void>
   fechar(): Promise<void>
 }
 
 type Pg = { exec(s: string): Promise<unknown>; query(s: string, p?: unknown[]): Promise<{ rows: Array<Record<string, unknown>> }>; close(): Promise<void> }
 
-export async function abrirBancoLocal(caminhoPglite: string): Promise<BancoLocal> {
+/** `ate`: para ANTES desta migração (o teste monta o estado da produção e aplica a migração ele mesmo) */
+export async function abrirBancoLocal(caminhoPglite: string, opcoes: { ate?: string } = {}): Promise<BancoLocal> {
   const mod = (await import(pathToFileURL(caminhoPglite).href)) as { PGlite: new () => Pg }
   const db = new mod.PGlite()
   await db.exec(`
@@ -42,7 +45,10 @@ export async function abrirBancoLocal(caminhoPglite: string): Promise<BancoLocal
     );
   `)
   await db.exec(livroDosPontos())
-  for (const m of MIGRACOES) await db.exec(readFileSync(PASTA(m), 'utf8'))
+  for (const m of MIGRACOES) {
+    if (m === opcoes.ate) break
+    await db.exec(readFileSync(PASTA(m), 'utf8'))
+  }
   // jsonb e arrays viajam como texto com cast explícito: o PGlite não adivinha o tipo de um objeto JS
   const tipoDe = (nome: string, v: unknown): string => {
     if (v !== null && typeof v === 'object') return Array.isArray(v) && (nome === 'p_outpoints' || nome === 'p_from') ? '::text[]' : '::jsonb'
@@ -68,6 +74,9 @@ export async function abrirBancoLocal(caminhoPglite: string): Promise<BancoLocal
     },
     async sql(texto, params) {
       return (await db.query(texto, params)).rows
+    },
+    async exec(texto) {
+      await db.exec(texto)
     },
     fechar: () => db.close(),
   }

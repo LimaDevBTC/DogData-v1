@@ -386,7 +386,7 @@ export function voltaDoX(req: Request, d: CitizenDeps, porta: PortaHttp, cfg: X.
     const token = await X.trocarCodigo(cfg, code, X.urlDaVolta(e.h), ck.verificador, busca)
     const u = token ? await X.quemSou(token, busca) : null
     if (!token || !u) return pag('X did not answer', ['Try again in a moment.'], [VOLTAR], 502)
-    const r = (await d.rpc('dogcity_citizen_x_link', { p_account: e.a, p_x_id: u.id, p_handle: u.handle, p_created_at: u.criadaEm, p_followers: u.seguidores })) as Record<string, unknown> | null
+    const r = (await d.rpc('dogcity_citizen_x_bind', { p_account: e.a, p_x_id: u.id, p_handle: u.handle, p_created_at: u.criadaEm, p_followers: u.seguidores })) as Record<string, unknown> | null
     if (r?.ok !== true) {
       if (r?.why === 'x_in_use') return pag('X already linked', ['This X account is linked to another DOG CITY wallet. One X account per citizen.'], [VOLTAR], 409)
       if (r?.why === 'x_already_linked') return pag('Another X is linked', [`This wallet is already linked to @${String(r.handle ?? '')}. One X account per citizen; to change it, ask DOG CITY support.`], [VOLTAR], 409)

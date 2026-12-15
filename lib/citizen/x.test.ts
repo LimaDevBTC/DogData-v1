@@ -1,7 +1,8 @@
 // DOG Citizen x X (063, 08/12): o state assinado, o PKCE, a leitura do users/me e as rotas sem as chaves.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assinarEstado, desafioPkce, idadeEmDias, lerCookieInicio, lerEstado, novoVerificador, quemSou, urlDeAutorizacao, xConfig, type Busca } from './x'
+import { assinarEstado, desafioPkce, idadeEmDias, lerCookieInicio, lerEstado, novoVerificador, quemSou, urlDeAutorizacao, xConfig } from './x'
+import type { Busca } from './discord'
 import { comecarX, voltaDoX, type PortaHttp } from './http'
 import type { CitizenDeps } from './service'
 
