@@ -1,7 +1,12 @@
 -- Rollback da 064 (o login com o X do DOG Citizen): volta a lista de pendências e a submissão da 055 e apaga as tabelas do X.
 -- SÓ antes de a campanha abrir: depois disso o vínculo do X é parte da trilha de quem se qualificou.
+-- Depois da 066 este rollback NÃO roda: a 066 já tirou as tabelas e as funções da 064 (o X passou para dogcity_citizen_x) e
+-- redefiniu a lista de pendências e a submissão; voltar as da 055 por cima delas quebraria o onboarding.
 do $$
 begin
+  if to_regclass('public.dogcity_citizen_x') is not null then
+    raise exception 'dogcity_citizen_x: a 066 ja substituiu a 064; este rollback nao roda depois dela';
+  end if;
   if exists (select 1 from public.dogcity_citizen_x_link) then
     raise exception 'dogcity_citizen_x: ha contas do X vinculadas; o rollback nao roda com dados';
   end if;

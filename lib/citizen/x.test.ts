@@ -1,55 +1,71 @@
-// Rodar: npx tsx --test lib/citizen/x.test.ts
-// O login com o X, as partes puras (sem banco e sem rede).
+// DOG Citizen x X (063, 08/12): o state assinado, o PKCE, a leitura do users/me e as rotas sem as chaves.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
-import { contaXElegivel, desafioPkce, hashEstado, lerContaX, lerRetorno, urlAutorizar, X_ESCOPOS, type ContaX } from './x'
-import { lerRegras } from './rules'
+import { assinarEstado, desafioPkce, idadeEmDias, lerCookieInicio, lerEstado, novoVerificador, quemSou, urlDeAutorizacao, xConfig } from './x'
+import type { Busca } from './discord'
+import { comecarX, voltaDoX, type PortaHttp } from './http'
+import type { CitizenDeps } from './service'
 
-test('PKCE S256: o exemplo da RFC 7636 e a URL de autorização', () => {
+const SEG = 'segredo-do-app-do-x-com-mais-de-20'
+
+test('x: sem as 2 chaves (ou com chaves ruins) o X não liga', () => {
+  assert.equal(xConfig({}), null)
+  assert.equal(xConfig({ X_CLIENT_ID: 'curto', X_CLIENT_SECRET: SEG }), null)
+  assert.equal(xConfig({ X_CLIENT_ID: 'aBcD1234efGH5678', X_CLIENT_SECRET: 'curto' }), null)
+  assert.deepEqual(xConfig({ X_CLIENT_ID: 'aBcD1234efGH5678', X_CLIENT_SECRET: SEG }), { clientId: 'aBcD1234efGH5678', clientSecret: SEG })
+})
+
+test('x: o state assinado vale só com a mesma chave e dentro do prazo', () => {
+  const e = { a: '00000000-0000-0000-0000-000000000001', h: 'play.dogcity.space', n: 'a'.repeat(32), e: 2_000 }
+  const s = assinarEstado(SEG, e)
+  assert.deepEqual(lerEstado(SEG, s, 1_000), e)
+  assert.equal(lerEstado(SEG, s, 3_000), null, 'vencido')
+  assert.equal(lerEstado('outro-segredo-com-mais-de-20-letras', s, 1_000), null, 'outra chave')
+  assert.equal(lerEstado(SEG, s.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')), 1_000), null, 'adulterado')
+})
+
+test('x: PKCE S256 (vetor da RFC 7636) e a URL de autorização', () => {
   assert.equal(desafioPkce('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM')
-  assert.equal(hashEstado('a'), createHash('sha256').update('a').digest('hex'))
-  const u = new URL(urlAutorizar({ clientId: 'cid', redirect: 'https://play.dogcity.space/api/dogcity/citizen/x/callback', estado: 'e'.repeat(64), verificador: 'v'.repeat(64) }))
+  const v = novoVerificador()
+  assert.match(v, /^[A-Za-z0-9_-]{43,128}$/)
+  const u = new URL(urlDeAutorizacao({ clientId: 'aBcD1234efGH5678', clientSecret: SEG }, 'https://play.dogcity.space/api/dogcity/citizen/x/callback', 'st', v))
   assert.equal(u.origin + u.pathname, 'https://x.com/i/oauth2/authorize')
-  assert.equal(u.searchParams.get('response_type'), 'code')
-  assert.equal(u.searchParams.get('scope'), X_ESCOPOS)
-  assert.equal(u.searchParams.get('code_challenge'), desafioPkce('v'.repeat(64)))
   assert.equal(u.searchParams.get('code_challenge_method'), 'S256')
-  assert.equal(u.searchParams.get('state'), 'e'.repeat(64))
+  assert.equal(u.searchParams.get('code_challenge'), desafioPkce(v))
+  assert.equal(u.searchParams.get('scope'), 'users.read tweet.read')
+  assert.deepEqual(lerCookieInicio(`${'b'.repeat(32)}.${v}`), { nonce: 'b'.repeat(32), verificador: v })
+  assert.equal(lerCookieInicio('xx.yy'), null)
 })
 
-test('retorno: cancelado, state ou código fora da forma', () => {
-  const st = 'a'.repeat(64)
-  assert.deepEqual(lerRetorno({ error: 'access_denied', state: st }), { ok: false, why: 'x_denied' })
-  assert.deepEqual(lerRetorno({ code: 'abcdefghijkl', state: 'A'.repeat(64) }), { ok: false, why: 'invalid' })
-  assert.deepEqual(lerRetorno({ code: 'abc', state: st }), { ok: false, why: 'invalid' })
-  assert.deepEqual(lerRetorno({ code: 'abc def ghij k', state: st }), { ok: false, why: 'invalid' })
-  assert.deepEqual(lerRetorno({ code: null, state: st }), { ok: false, why: 'invalid' })
-  assert.deepEqual(lerRetorno({ code: 'abcdefghijkl', state: st }), { ok: true, codigo: 'abcdefghijkl', estado: st })
+test('x: users/me lido com id, @, data de criação e seguidores; resposta estranha vira null', async () => {
+  const resp = (corpo: unknown, status = 200): Busca => async () => new Response(JSON.stringify(corpo), { status })
+  assert.deepEqual(await quemSou('t', resp({ data: { id: '12345', username: 'dogdamassa', created_at: '2021-03-04T05:06:07.000Z', public_metrics: { followers_count: 42 } } })), {
+    id: '12345',
+    handle: 'dogdamassa',
+    criadaEm: '2021-03-04T05:06:07.000Z',
+    seguidores: 42,
+  })
+  assert.equal(await quemSou('t', resp({ data: { id: '12345', username: 'tem espaço', created_at: '2021-03-04T05:06:07Z' } })), null)
+  assert.equal(await quemSou('t', resp({ data: { id: '12345', username: 'ok' } })), null, 'sem data de criação não serve para o filtro')
+  assert.equal(await quemSou('t', resp({}, 401)), null)
+  assert.equal(idadeEmDias('2026-09-09T00:00:00.000Z', Date.parse('2026-12-08T12:00:00.000Z')), 90)
 })
 
-test('a conta do X é dado hostil', () => {
-  const bom = { data: { id: '123456', username: 'dog_holder', created_at: '2020-05-01T10:00:00.000Z', public_metrics: { followers_count: 10, tweet_count: 99 } } }
-  assert.deepEqual(lerContaX(bom), { id: '123456', username: 'dog_holder', criadaEm: '2020-05-01T10:00:00.000Z', seguidores: 10, posts: 99 })
-  const com = (d: Record<string, unknown>, m: Record<string, unknown> = {}) => ({ data: { ...bom.data, ...d, public_metrics: { ...bom.data.public_metrics, ...m } } })
-  for (const ruim of [
-    null, 'x', [], {}, { data: [] },
-    com({ id: 123456 }), com({ id: '12a' }), com({ id: '' }),
-    com({ username: 'tem espaço' }), com({ username: 'a'.repeat(16) }), com({ username: '<b>' }),
-    com({ created_at: 'ontem' }), com({ created_at: 5 }),
-    com({}, { followers_count: -1 }), com({}, { followers_count: 1.5 }), com({}, { tweet_count: '9' }), com({}, { tweet_count: 1e12 }),
-  ]) assert.equal(lerContaX(ruim), null, JSON.stringify(ruim))
-})
-
-test('elegibilidade: sem o X exigido passa; limite não decidido nunca aprova; data, seguidores e posts', () => {
-  const c: ContaX = { id: '1', username: 'a', criadaEm: '2024-01-01T00:00:00.000Z', seguidores: 50, posts: 100 }
-  assert.deepEqual(contaXElegivel(c, lerRegras({}).x), { ok: true })
-  assert.deepEqual(contaXElegivel(c, lerRegras({ x: { required: false } }).x), { ok: true })
-  assert.deepEqual(contaXElegivel(c, lerRegras({ x: { required: true, min_followers: 1, min_posts: 1 } }).x), { ok: false, why: 'not_open' })
-  const r = lerRegras({ x: { required: true, created_before: '2025-01-01T00:00:00Z', min_followers: 50, min_posts: 100 } }).x
-  assert.deepEqual(contaXElegivel(c, r), { ok: true }, 'no limite exato passa')
-  assert.deepEqual(contaXElegivel({ ...c, criadaEm: '2025-01-01T00:00:00.000Z' }, r), { ok: false, why: 'x_too_new' })
-  assert.deepEqual(contaXElegivel({ ...c, seguidores: 49 }, r), { ok: false, why: 'x_few_followers' })
-  assert.deepEqual(contaXElegivel({ ...c, posts: 99 }, r), { ok: false, why: 'x_few_posts' })
-  assert.equal(lerRegras({ x: { required: 'sim', min_followers: -3 } }).x.required, null, 'valor fora da forma não vira decisão')
+test('x: sem chaves as rotas respondem 404; sem sessão a página pede login; o começo põe o cookie do PKCE', async () => {
+  const porta = { sessao: async () => null, freioIp: async () => false } as unknown as PortaHttp
+  const d = { rpc: async () => '00000000-0000-0000-0000-000000000009', agora: () => 1_000 } as unknown as CitizenDeps
+  const req = new Request('https://play.dogcity.space/api/dogcity/citizen/x')
+  assert.equal((await comecarX(req, d, porta, null)).status, 404)
+  assert.equal((await voltaDoX(req, d, porta, null)).status, 404)
+  const cfg = { clientId: 'aBcD1234efGH5678', clientSecret: SEG }
+  assert.equal((await comecarX(req, d, porta, cfg)).status, 401)
+  const comSessao = { ...porta, sessao: async () => 'bc1pqqq' } as unknown as PortaHttp
+  const r = await comecarX(req, d, comSessao, cfg)
+  assert.equal(r.status, 302)
+  assert.match(r.headers.get('Location') ?? '', /^https:\/\/x\.com\/i\/oauth2\/authorize\?/)
+  assert.match(r.headers.get('Set-Cookie') ?? '', /^dg_x=[0-9a-f]{32}\.[A-Za-z0-9_-]{43,128}; Path=\/api\/dogcity\/citizen\/x; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/)
+  // a volta sem o cookie do mesmo navegador: expirado, e o cookie é apagado
+  const v = await voltaDoX(new Request('https://play.dogcity.space/api/dogcity/citizen/x/callback?code=c&state=s'), d, porta, cfg)
+  assert.equal(v.status, 400)
+  assert.match(v.headers.get('Set-Cookie') ?? '', /Max-Age=0/)
 })

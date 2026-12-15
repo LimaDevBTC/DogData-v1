@@ -4,11 +4,10 @@
 //
 // Limite conhecido: o PGlite tem UMA conexão, então "submissões simultâneas" aqui chegam ao banco uma depois da outra.
 // O que serializa de verdade no Postgres é a trava da linha da campanha (`for update` em dogcity_citizen_submit); o teste
-// confere o RESULTADO (100 vagas, 1 em espera, ordem e vagas únicas), não a disputa entre conexões.
+// confere o RESULTADO (50 vagas, 1 em espera, ordem e vagas únicas), não a disputa entre conexões.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { agirAdmin, conferir, contestar, desafio, evento, inscrever, painel, presenca, provar, saida, solicitar, video, visao, xInicio, xRetorno, type AdminDeps, type PortaX, type Posse } from './service'
-import type { ContaX } from './x'
+import { agirAdmin, conferir, contestar, desafio, evento, inscrever, painel, presenca, provar, saida, solicitar, video, visao, type AdminDeps, type Posse } from './service'
 import { abrirBancoLocal, type BancoLocal } from './sql-local'
 
 const PGLITE = process.env.PGLITE
@@ -50,7 +49,7 @@ interface Cena {
   pronto(i: number): Promise<string>
 }
 
-async function cena(abrir = true, regras: Record<string, unknown> = REGRAS, x?: PortaX): Promise<Cena> {
+async function cena(abrir = true, regras: Record<string, unknown> = REGRAS): Promise<Cena> {
   const db = await abrirBancoLocal(PGLITE!)
   const relogio = { t: Date.parse('2026-12-01T12:00:00Z') }
   const posses = new Map<string, Posse | null>()
@@ -64,7 +63,6 @@ async function cena(abrir = true, regras: Record<string, unknown> = REGRAS, x?: 
     nonce: () => (++n).toString(16).padStart(32, '0'),
     assinaturaValida: (p) => p.signature === `${ASSINA_OK}:${p.address}` && p.message.includes(`Address: ${p.address}`),
     posse: async (a) => (posses.has(a) ? posses.get(a)! : { lotsFrom: null, lots: [] }),
-    x,
   }
   const admin = (corpo: Record<string, unknown>) => agirAdmin(d, ADMIN, corpo)
   if (abrir) {
@@ -113,7 +111,10 @@ test('fechada por padrão: sem a chave de ambiente, em rascunho ou com pendênci
   const { db, d, admin } = await cena(false)
   await db.sql(`insert into public.dogcity_profiles (address, handle) values ($1, 'ana')`, [end(1)])
   assert.deepEqual(await inscrever(d, end(1), { terms: 't1' }), { ok: false, why: 'not_open' })
-  // a campanha nasce com os parâmetros não decididos em null: não abre
+  // no modo do lote em Runes (055) os parâmetros não decididos em null travam a abertura (a 063 semeia o modo manual: ver
+  // onboard.sql.test.ts; aqui as regras voltam a ser as da 055, sem decisão nenhuma)
+  assert.equal((await admin({ action: 'rules_set', config: {} })).ok, true)
+  assert.equal((await admin({ action: 'mission_set', mission: 'sphere', config: { zone: { x: 0, z: -620, r: 90 }, place: 'dome', videos: [] } })).ok, true)
   const r = await admin({ action: 'campaign_state', to: 'open' })
   assert.equal(r.why, 'pending')
   assert.ok((r.pending as string[]).includes('campaign_wallet.address') && (r.pending as string[]).includes('mission.sphere.videos'))
@@ -146,7 +147,7 @@ test('inscrição: pede handle e a versão dos termos em vigor; repetir não cri
   assert.ok(r1.ok && r2.ok && r1.citizen === r2.citizen)
   assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_enrollment`))[0]!.n, 1)
   const v = (await visao(d, end(1)))!
-  assert.deepEqual([v.me?.stage, v.me?.handle, v.missions.length, v.me?.required_count], ['in_progress', 'ana', 10, 10])
+  assert.deepEqual([v.me?.stage, v.me?.handle, v.missions.length, v.me?.required_count], ['in_progress', 'ana', 14, 14], 'as dez da 055 e as quatro visitas da 063')
   await db.fechar()
 })
 
@@ -401,52 +402,52 @@ test('solicitar verificação: revalida a posse na hora, fixa a ordem e reserva 
   assert.deepEqual(await solicitar(d, a), { ok: false, why: 'registry_unavailable' })
   posses.set(a, loteA)
   const r1 = await solicitar(d, a)
-  assert.deepEqual(r1, { ok: true, seq: 1, state: 'submitted', slot: 1 })
+  assert.deepEqual(r1, { ok: true, seq: 1, state: 'submitted', slot: 1, approved: false, dc: 0 })
   // REPETIR (falha de rede depois de reservar, duplo clique, job reexecutado): a mesma ordem e a mesma vaga
-  assert.deepEqual(await solicitar(d, a), { ok: true, seq: 1, state: 'submitted', slot: 1 })
+  assert.deepEqual(await solicitar(d, a), { ok: true, seq: 1, state: 'submitted', slot: 1, approved: false, dc: 0 })
   assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_allocation`))[0]!.n, 1)
   // REUTILIZAÇÃO: o mesmo lote (e a licença dele) aparece agora na carteira de B. Não respalda um segundo premiado
   posses.set(b, loteA)
-  assert.deepEqual(await solicitar(d, b), { ok: true, seq: 2, state: 'waitlisted', slot: null, why: 'asset_in_use' })
+  assert.deepEqual(await solicitar(d, b), { ok: true, seq: 2, state: 'waitlisted', slot: null, approved: false, dc: 0, why: 'asset_in_use' })
   const v = (await visao(d, a))!
-  assert.deepEqual([v.me!.stage, v.me!.allocation!.slot, v.me!.allocation!.amount_dog, v.me!.credentials], ['in_review', 1, 10000, ['dog_citizen']])
+  assert.deepEqual([v.me!.stage, v.me!.allocation!.slot, v.me!.allocation!.amount_dog, v.me!.credentials], ['in_review', 1, 20000, ['dog_citizen']])
   assert.deepEqual([(await visao(d, b))!.me!.stage, (await visao(d, b))!.me!.flags], ['waitlist', ['asset_in_use']])
   assert.deepEqual([v.campaign.reserved, v.campaign.approved, v.campaign.paid, v.campaign.waitlisted], [1, 0, 0, 1])
   await db.fechar()
 })
 
-test('a centésima e a centésima primeira: 100 vagas, 1.000.000 DOG, nem uma a mais; rejeição fundamentada promove a fila em ordem', { skip: pular }, async () => {
+test('a quinquagésima e a quinquagésima primeira: 50 vagas x 20.000 = 1.000.000 DOG, nem uma a mais; rejeição fundamentada promove a fila em ordem', { skip: pular }, async () => {
   const { db, d, pronto, admin } = await cena()
   const gente: string[] = []
-  for (let i = 1; i <= 102; i++) gente.push(await pronto(i))
-  // as 102 submissões saem "juntas" (ver o limite do PGlite no topo do arquivo)
+  for (let i = 1; i <= 52; i++) gente.push(await pronto(i))
+  // as 52 submissões saem "juntas" (ver o limite do PGlite no topo do arquivo)
   const res = await Promise.all(gente.map((a) => solicitar(d, a)))
   assert.ok(res.every((r) => r.ok))
   const ok = res as Array<{ ok: true; seq: number; state: string; slot: number | null }>
-  assert.equal(new Set(ok.map((r) => r.seq)).size, 102, 'a ordem de conclusão é única')
+  assert.equal(new Set(ok.map((r) => r.seq)).size, 52, 'a ordem de conclusão é única')
   const comVaga = ok.filter((r) => r.state === 'submitted')
-  assert.equal(comVaga.length, 100)
-  assert.deepEqual(comVaga.map((r) => r.slot).sort((x, y) => x! - y!), Array.from({ length: 100 }, (_, i) => i + 1))
-  assert.deepEqual(ok.filter((r) => r.state === 'waitlisted').map((r) => r.seq).sort((x, y) => x - y), [101, 102])
+  assert.equal(comVaga.length, 50)
+  assert.deepEqual(comVaga.map((r) => r.slot).sort((x, y) => x! - y!), Array.from({ length: 50 }, (_, i) => i + 1))
+  assert.deepEqual(ok.filter((r) => r.state === 'waitlisted').map((r) => r.seq).sort((x, y) => x - y), [51, 52])
   const t = (await visao(d, null))!.campaign
-  assert.deepEqual([t.reserved, t.reserved_dog, t.waitlisted, t.qualified], [100, 1_000_000, 2, 102])
-  // o BANCO recusa a 101ª alocação e qualquer valor diferente, mesmo que alguém escreva direto na tabela
-  const [{ id: extra }] = (await db.sql(`select id from public.dogcity_citizen_enrollment where seq = 101`)) as [{ id: string }]
-  await assert.rejects(db.sql(`insert into public.dogcity_citizen_allocation (campaign_id, citizen, slot, amount_dog, address, land_asset, licence_asset) values ($1, $2, 101, 10000, 'bc1qextraextraextraextraextraextra', 'lot:x', 'licence:x')`, [C, extra]), /acima do teto/)
-  await assert.rejects(db.sql(`insert into public.dogcity_citizen_allocation (campaign_id, citizen, slot, amount_dog, address, land_asset, licence_asset) values ($1, $2, 100, 10000, 'bc1qextraextraextraextraextraextra', 'lot:x', 'licence:x')`, [C, extra]), /vaga_idx|duplicate/)
-  await assert.rejects(db.sql(`update public.dogcity_citizen_allocation set amount_dog = 20000 where slot = 7`), /exatamente 10000 DOG|nao mudam/)
+  assert.deepEqual([t.reserved, t.reserved_dog, t.waitlisted, t.qualified], [50, 1_000_000, 2, 52])
+  // o BANCO recusa a 51ª alocação e qualquer valor diferente, mesmo que alguém escreva direto na tabela
+  const [{ id: extra }] = (await db.sql(`select id from public.dogcity_citizen_enrollment where seq = 51`)) as [{ id: string }]
+  await assert.rejects(db.sql(`insert into public.dogcity_citizen_allocation (campaign_id, citizen, slot, amount_dog, address, land_asset, licence_asset) values ($1, $2, 51, 20000, 'bc1qextraextraextraextraextraextra', 'lot:x', 'licence:x')`, [C, extra]), /acima do teto/)
+  await assert.rejects(db.sql(`insert into public.dogcity_citizen_allocation (campaign_id, citizen, slot, amount_dog, address, land_asset, licence_asset) values ($1, $2, 50, 20000, 'bc1qextraextraextraextraextraextra', 'lot:x', 'licence:x')`, [C, extra]), /vaga_idx|duplicate/)
+  await assert.rejects(db.sql(`update public.dogcity_citizen_allocation set amount_dog = 30000 where slot = 7`), /exatamente 20000 DOG|nao mudam/)
   await assert.rejects(db.sql(`delete from public.dogcity_citizen_allocation where slot = 7`), /acrescimo/)
 
   // revisão: motivo obrigatório; fora de ordem de estado não passa
   const [{ id: aloc7 }] = (await db.sql(`select id from public.dogcity_citizen_allocation where slot = 7`)) as [{ id: string }]
   assert.equal((await admin({ action: 'review', allocation: aloc7, to: 'rejected', reason: '' })).why, 'reason_required')
   assert.equal((await admin({ action: 'review', allocation: aloc7, to: 'approved', reason: 'tudo certo' })).why, 'bad_transition', 'aprovar pede a revisão antes')
-  // rejeição fundamentada: a vaga 7 vai para o PRIMEIRO da fila (seq 101), não para o 102 nem para alguém escolhido à mão
+  // rejeição fundamentada: a vaga 7 vai para o PRIMEIRO da fila (seq 51), não para o 52 nem para alguém escolhido à mão
   const rej = await admin({ action: 'review', allocation: aloc7, to: 'rejected', reason: 'Lote transferido para outra conta antes da revisão.' })
   assert.equal(rej.ok, true)
-  assert.deepEqual((rej.promoted as Array<{ seq: number; slot: number }>).map((p) => [p.seq, p.slot]), [[101, 7]])
+  assert.deepEqual((rej.promoted as Array<{ seq: number; slot: number }>).map((p) => [p.seq, p.slot]), [[51, 7]])
   const depois = (await visao(d, null))!.campaign
-  assert.deepEqual([depois.reserved, depois.reserved_dog, depois.waitlisted], [100, 1_000_000, 1])
+  assert.deepEqual([depois.reserved, depois.reserved_dog, depois.waitlisted], [50, 1_000_000, 1])
   // o rejeitado vê o motivo, pode contestar, e não volta à vaga por conta própria
   const rejeitado = gente[ok.findIndex((r) => r.slot === 7)]!
   const vr = (await visao(d, rejeitado))!.me!
@@ -455,7 +456,7 @@ test('a centésima e a centésima primeira: 100 vagas, 1.000.000 DOG, nem uma a 
   assert.equal((await contestar(d, rejeitado, { text: 'curto' })).ok, false)
   assert.deepEqual(await contestar(d, rejeitado, { text: 'O lote continua na minha carteira, segue o txid do mint.' }), { ok: true })
   assert.equal((await painel(d))!.contests_open, 1)
-  assert.deepEqual(await solicitar(d, rejeitado), { ok: true, seq: ok.find((r) => r.slot === 7)!.seq, state: 'rejected', slot: 7 }, 'a submissão antiga não vira uma nova')
+  assert.deepEqual(await solicitar(d, rejeitado), { ok: true, seq: ok.find((r) => r.slot === 7)!.seq, state: 'rejected', slot: 7, approved: false, dc: 0 }, 'a submissão antiga não vira uma nova')
   assert.equal((await admin({ action: 'review', allocation: aloc7, to: 'reviewed', reason: 'voltar' })).why, 'bad_transition')
   await db.fechar()
 })
@@ -488,7 +489,7 @@ test('lote: um pagamento por alocação, aprovação do lote EXATO, assinada ant
   for (let i = 1; i <= 3; i++) gente.push(await pronto(i))
   for (const a of gente) await solicitar(d, a)
   const alocs = (await db.sql(`select id, address, slot from public.dogcity_citizen_allocation order by slot`)) as Array<{ id: string; address: string; slot: number }>
-  const itens = alocs.map((a, i) => ({ allocation: a.id, vout: i, address: a.address, amount_units: '1000000000' }))
+  const itens = alocs.map((a, i) => ({ allocation: a.id, vout: i, address: a.address, amount_units: '2000000000' }))
   const criar = (p: Record<string, unknown> = {}) =>
     db.rpc('dogcity_citizen_batch_create', {
       p_campaign: C,
@@ -547,7 +548,7 @@ test('lote: um pagamento por alocação, aprovação do lote EXATO, assinada ant
   assert.deepEqual([v.me!.stage, v.me!.allocation!.txid, v.campaign.sent, v.campaign.paid], ['sent', 'c'.repeat(64), 3, 0])
   assert.equal((await tx('confirmed', { p_block_hash: '0'.repeat(64), p_height: 900100, p_confs: 3 })).ok, true)
   v = (await visao(d, gente[0]!))!
-  assert.deepEqual([v.me!.stage, v.campaign.paid, v.campaign.paid_dog], ['received', 3, 30000])
+  assert.deepEqual([v.me!.stage, v.campaign.paid, v.campaign.paid_dog], ['received', 3, 60000])
   assert.deepEqual(await db.rpc('dogcity_citizen_utxo_locked', { p_outpoints: [`${'1'.repeat(64)}:0`] }), [], 'as travas saem quando a transação confirma')
   // REORGANIZAÇÃO depois de confirmado: o lote para em revisão manual, nada é liberado e não nasce outro pagamento
   assert.equal((await admin({ action: 'batch_hold', batch: lote, reason: 'bloco 900100 saiu da cadeia' })).ok, true)
@@ -571,7 +572,7 @@ test('lote cancelado antes da assinatura devolve as alocações para revisão; s
   await aprovar()
   const criar = (hash: string, txid: string) =>
     db.rpc('dogcity_citizen_batch_create', {
-      p_campaign: C, p_network: 'regtest', p_manifest: { v: 1 }, p_hash: hash, p_items: [{ allocation: al.id, vout: 0, address: al.address, amount_units: '1000000000' }],
+      p_campaign: C, p_network: 'regtest', p_manifest: { v: 1 }, p_hash: hash, p_items: [{ allocation: al.id, vout: 0, address: al.address, amount_units: '2000000000' }],
       p_utxos: [{ outpoint: `${'1'.repeat(64)}:0`, kind: 'rune' }], p_txid: txid, p_psbt: 'x', p_fee: 500, p_vsize: 250, p_actor: 'service',
     }) as Promise<Record<string, unknown>>
   const l1 = String((await criar('a'.repeat(64), 'c'.repeat(64))).batch)
@@ -609,131 +610,7 @@ test('a auditoria, as versões de regra, os eventos e as revisões só crescem',
   await assert.rejects(db.sql(`update public.dogcity_citizen_audit set actor = 'x'`), /acrescimo/)
   await assert.rejects(db.sql(`delete from public.dogcity_citizen_audit`), /acrescimo/)
   await assert.rejects(db.sql(`update public.dogcity_citizen_campaign_rule set config = '{}'::jsonb`), /acrescimo/)
-  // o teto da campanha é fechado na tabela: 101 x 10.000 não cabe em 1.000.000
-  await assert.rejects(db.sql(`update public.dogcity_citizen_campaign set max_slots = 101`), /check/)
-  await db.fechar()
-})
-
-// ── a conta do X (064) ────────────────────────────────────────────────────────────────────────────────────────────
-/** um X de mentira: o código é `cod-<chave>.<enchimento>`; a chave escolhe a conta; registra os tokens revogados */
-function xFalso(contas: Record<string, ContaX>): PortaX & { revogados: string[]; trocas: Array<[string, string]> } {
-  const revogados: string[] = []
-  const trocas: Array<[string, string]> = []
-  return {
-    clientId: 'cliente-teste',
-    redirect: 'https://play.dogcity.space/api/dogcity/citizen/x/callback',
-    revogados,
-    trocas,
-    trocar: async (codigo, verificador) => {
-      trocas.push([codigo, verificador])
-      return codigo.startsWith('cod-') ? `tok-${codigo.slice(4).split('.')[0]}` : null
-    },
-    eu: async (token) => contas[token.slice(4)] ?? null,
-    revogar: async (token) => {
-      revogados.push(token)
-    },
-  }
-}
-const CONTA_VELHA: ContaX = { id: '1111111111', username: 'dogholder', criadaEm: '2021-03-01T00:00:00.000Z', seguidores: 320, posts: 900 }
-const REGRAS_X = { ...REGRAS, x: { required: true, created_before: '2026-11-01T00:00:00Z', min_followers: 25, min_posts: 50 } }
-const estadoDa = (url: string): string => new URL(url).searchParams.get('state')!
-
-test('X: exigido, os três limites viram pendência; sem o X não abre', { skip: pular }, async () => {
-  const { db, admin } = await cena(false)
-  await admin({ action: 'rules_set', config: { ...REGRAS, x: { required: true } } })
-  const r = await admin({ action: 'campaign_state', to: 'open' })
-  assert.equal(r.why, 'pending')
-  for (const p of ['x.created_before', 'x.min_followers', 'x.min_posts']) assert.ok((r.pending as string[]).includes(p), p)
-  await admin({ action: 'rules_set', config: { ...REGRAS, x: undefined } })
-  assert.ok(((await admin({ action: 'campaign_state', to: 'open' })).pending as string[]).includes('x.required'))
-  await db.fechar()
-})
-
-test('X: o login vincula a conta pelo id, o state vale uma vez e só para quem pediu, uma conta do X para um cidadão', { skip: pular }, async () => {
-  const x = xFalso({ a: CONTA_VELHA, b: { ...CONTA_VELHA, username: 'renomeado' }, c: { ...CONTA_VELHA, id: '2222222222', username: 'outra' } })
-  const { db, d, novo } = await cena(true, REGRAS_X, x)
-  const ana = await novo(1)
-  const bia = await novo(2)
-  // sem o app do X configurado: indisponível, nunca aprova no escuro
-  assert.deepEqual(await xInicio({ ...d, x: undefined }, ana), { ok: false, why: 'x_unavailable' })
-  const i = await xInicio(d, ana)
-  assert.equal(i.ok, true)
-  const url = new URL((i as { url: string }).url)
-  assert.equal(url.origin + url.pathname, 'https://x.com/i/oauth2/authorize')
-  assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
-  assert.equal(url.searchParams.get('redirect_uri'), x.redirect)
-  const st = estadoDa(url.href)
-  // o state no banco é só o hash
-  assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_x_oauth where state_hash = $1`, [st]))[0]!.n, 0)
-  // outro cidadão não fecha o login que a Ana abriu
-  assert.deepEqual(await xRetorno(d, bia, { code: 'cod-c.0123456789', state: st }), { ok: false, why: 'challenge_gone' })
-  // ... e a tentativa dele não queimou o state da Ana
-  assert.deepEqual(await xRetorno(d, ana, { code: 'cod-a.0123456789', state: st }), { ok: true, username: 'dogholder' })
-  assert.deepEqual(x.revogados, ['tok-a'], 'o token é revogado logo depois da leitura')
-  // replay do mesmo state
-  assert.deepEqual(await xRetorno(d, ana, { code: 'cod-a.0123456789', state: st }), { ok: false, why: 'challenge_gone' })
-  // já vinculada: não abre outro login
-  assert.deepEqual(await xInicio(d, ana), { ok: false, why: 'x_already_linked' })
-  // a MESMA conta do X (mesmo id, @ trocado) em outra carteira: recusada
-  const ib = await xInicio(d, bia)
-  assert.deepEqual(await xRetorno(d, bia, { code: 'cod-b.0123456789', state: estadoDa((ib as { url: string }).url) }), { ok: false, why: 'x_in_use' })
-  // outra conta do X serve
-  const ib2 = await xInicio(d, bia)
-  assert.deepEqual(await xRetorno(d, bia, { code: 'cod-c.0123456789', state: estadoDa((ib2 as { url: string }).url) }), { ok: true, username: 'outra' })
-  assert.equal((await visao(d, ana))!.me!.x, 'dogholder')
-  // cancelado no X, state fora da forma, código recusado
-  const ic = await novo(3)
-  assert.deepEqual(await xRetorno(d, ic, { error: 'access_denied', state: st }), { ok: false, why: 'x_denied' })
-  assert.deepEqual(await xRetorno(d, ic, { code: 'cod-a.0123456789', state: 'xyz' }), { ok: false, why: 'invalid' })
-  const i3 = await xInicio(d, ic)
-  assert.deepEqual(await xRetorno(d, ic, { code: 'ruim.0123456789', state: estadoDa((i3 as { url: string }).url) }), { ok: false, why: 'x_failed' })
-  await db.fechar()
-})
-
-test('X: conta nova, com poucos seguidores ou poucos posts não vincula; a submissão exige o X (no serviço e no banco)', { skip: pular }, async () => {
-  const x = xFalso({
-    nova: { ...CONTA_VELHA, id: '3', criadaEm: '2026-11-20T00:00:00.000Z' },
-    seg: { ...CONTA_VELHA, id: '4', seguidores: 3 },
-    pos: { ...CONTA_VELHA, id: '5', posts: 2 },
-    ok: { ...CONTA_VELHA, id: '6' },
-  })
-  const { db, d, pronto } = await cena(true, REGRAS_X, x)
-  const a = await pronto(1)
-  for (const [k, why] of [['nova', 'x_too_new'], ['seg', 'x_few_followers'], ['pos', 'x_few_posts']] as const) {
-    const i = await xInicio(d, a)
-    const r = await xRetorno(d, a, { code: `cod-${k}.0123456789`, state: estadoDa((i as { url: string }).url) })
-    assert.equal((r as { why?: string }).why, why, k)
-  }
-  // nada ficou vinculado, e o motivo ficou na auditoria
-  assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_x_link`))[0]!.n, 0)
-  assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_audit where action = 'x_refused'`))[0]!.n, 3)
-  assert.equal((await visao(d, a))!.me!.stage === 'ready', false, 'sem o X não está pronto')
-  assert.deepEqual(await solicitar(d, a), { ok: false, why: 'x_not_linked' })
-  // a trava do banco, sem passar pelo serviço
-  const [{ id }] = (await db.sql(`select e.id from public.dogcity_citizen_enrollment e join public.dogcity_phone_account c on c.id = e.account where c.address = $1`, [a])) as [{ id: string }]
-  const direto = (await db.sql(`select public.dogcity_citizen_submit_full($1, 'L1', 'L1') r`, [id]))[0]!.r as Record<string, unknown>
-  assert.equal(direto.why, 'x_not_linked')
-  const i = await xInicio(d, a)
-  assert.equal((await xRetorno(d, a, { code: 'cod-ok.0123456789', state: estadoDa((i as { url: string }).url) })).ok, true)
-  const s = await solicitar(d, a)
-  assert.equal(s.ok, true, JSON.stringify(s))
-  await db.fechar()
-})
-
-test('X: o rollback da 064 recusa com vínculo e, vazio, devolve a 055 (a submissão volta a não pedir o X)', { skip: pular }, async () => {
-  const { readFileSync } = await import('node:fs')
-  const volta = readFileSync(new URL('../../supabase/migrations/064_dogcity_citizen_x_rollback.sql', import.meta.url), 'utf8')
-  const x = xFalso({ a: CONTA_VELHA })
-  const { db, d, novo } = await cena(true, REGRAS_X, x)
-  const a = await novo(1)
-  const i = await xInicio(d, a)
-  assert.equal((await xRetorno(d, a, { code: 'cod-a.0123456789', state: estadoDa((i as { url: string }).url) })).ok, true)
-  await assert.rejects(db.exec(volta))
-  await db.sql('delete from public.dogcity_citizen_x_link')
-  await db.exec(volta)
-  assert.equal((await db.sql(`select to_regclass('public.dogcity_citizen_x_link') t`))[0]!.t, null)
-  assert.equal((await db.sql(`select count(*)::int n from pg_proc where proname like 'dogcity_citizen_x_%'`))[0]!.n, 0)
-  const src = (await db.sql(`select prosrc from pg_proc where proname = 'dogcity_citizen_submit_full'`))[0]!.prosrc as string
-  assert.ok(!src.includes('x_not_linked'))
+  // o teto da campanha é fechado na tabela: 51 x 20.000 não cabe em 1.000.000
+  await assert.rejects(db.sql(`update public.dogcity_citizen_campaign set max_slots = 51`), /check/)
   await db.fechar()
 })

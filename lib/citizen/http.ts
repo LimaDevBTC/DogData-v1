@@ -9,7 +9,28 @@
 //   - o navegador nunca escreve progresso validado, aprovação, valor, endereço congelado ou estado de pagamento: ele manda
 //     SINAIS (posição, clique, trecho tocado) e pedidos; quem decide é o servidor.
 import {
+  assinarEstado,
+  COOKIE,
+  cookieDoNonce,
+  entrarNoServidor,
+  hostDaVolta,
+  hostsPermitidos,
+  lerCookie,
+  lerEstado,
+  novoNonce,
+  pagina,
+  PRAZO_MS,
+  quemSou,
+  trocarCodigo,
+  urlDaVolta,
+  urlDeAutorizacao,
+  type Busca,
+  type DiscordConfig,
+} from './discord'
+import * as X from './x'
+import {
   agirAdmin,
+  darCargoDiscord,
   conferir,
   contestar,
   desafio,
@@ -24,8 +45,7 @@ import {
   solicitar,
   video,
   visao,
-  xInicio,
-  xRetorno,
+  regraDoX,
   type AdminDeps,
   type CitizenDeps,
 } from './service'
@@ -47,7 +67,7 @@ export interface PortaHttp {
 const NO_STORE = { 'Cache-Control': 'no-store' }
 export const TETO_CORPO = 4096
 export const TETO_CORPO_ADMIN = 64 * 1024
-export const TETOS_IP = { visao: 60, acao: 20, carteira: 12, presenca: 40, evento: 30, saida: 20, video: 60, admin: 60 } as const
+export const TETOS_IP = { visao: 60, acao: 20, carteira: 12, presenca: 40, evento: 30, saida: 20, video: 60, admin: 60, discord: 20, x: 20 } as const
 
 const json = (corpo: unknown, status = 200, extra: Record<string, string> = {}): Response => Response.json(corpo, { status, headers: { ...NO_STORE, ...extra } })
 
@@ -84,15 +104,6 @@ export const MSG: Record<string, [number, string]> = {
   holder_below_minimum: [409, 'This wallet is below the minimum DOG balance of the campaign rules.'],
   invalid_text: [422, 'Write between 10 and 1,500 characters.'],
   unknown_action: [422, 'Unknown action.'],
-  x_unavailable: [503, 'Sign in with X is not available right now.'],
-  x_denied: [409, 'The X sign-in was cancelled.'],
-  x_failed: [502, 'X did not confirm your account. Try again in a moment.'],
-  x_in_use: [409, 'This X account is already linked to another citizen.'],
-  x_already_linked: [409, 'Your citizen record is already linked to a different X account.'],
-  x_too_new: [409, 'This X account is too new for the campaign rules.'],
-  x_few_followers: [409, 'This X account has fewer followers than the campaign rules ask for.'],
-  x_few_posts: [409, 'This X account has fewer posts than the campaign rules ask for.'],
-  x_not_linked: [409, 'Link your X account first.'],
 }
 function recusa(why: string, extra?: Record<string, unknown>): Response {
   const [s, m] = MSG[why] ?? [503, 'Something went wrong. Try again in a moment.']
@@ -218,54 +229,6 @@ export function reproducao(req: Request, d: CitizenDeps, porta: PortaHttp): Prom
   })
 }
 
-// ── a conta do X (migração 064) ──────────────────────────────────────────────────────────────────────────────────
-// As duas rotas são navegação de página (uma aba aberta pelo jogo, e a volta do X), não fetch: respondem com redirecionamento
-// ou uma página curta, nunca JSON. A volta vem de x.com (`sec-fetch-site: cross-site` é o normal aqui); o que a protege é o
-// `state` preso ao cidadão da SESSÃO (cookie SameSite=Lax, que vai junto na navegação de volta), usado uma vez e no prazo.
-const esc = (t: string): string => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-function pagina(titulo: string, texto: string, status: number): Response {
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(titulo)}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0f12;color:#ece6da;font:16px/1.5 system-ui,sans-serif}main{max-width:420px;padding:32px;text-align:center}h1{font-size:20px;letter-spacing:.04em;margin:0 0 12px;color:#f7931a}p{margin:0;color:#c9c2b4}</style></head><body><main><h1>${esc(titulo)}</h1><p>${esc(texto)}</p></main></body></html>`
-  return new Response(html, { status, headers: { ...NO_STORE, 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" } })
-}
-const paginaRecusa = (why: string): Response => {
-  const [s, m] = MSG[why] ?? [503, 'Something went wrong. Try again in a moment.']
-  return pagina('DOG Citizen', `${m} You can close this tab and go back to the game.`, s)
-}
-
-/** o que `protegido` devolve em JSON (a 064 sem aplicar, uma falha) vira a página com a mesma mensagem */
-async function comoPagina(resp: Response): Promise<Response> {
-  if (!resp.headers.get('content-type')?.includes('json')) return resp
-  const j = (await resp.json().catch(() => ({}))) as { why?: unknown }
-  return paginaRecusa(typeof j.why === 'string' ? j.why : 'failed')
-}
-
-/** GET /api/dogcity/citizen/x/start: o jogo abre numa aba; com o cidadão da sessão, vai para a autorização do X */
-export function xComecar(req: Request, d: CitizenDeps, porta: PortaHttp): Promise<Response> {
-  return protegido(async () => {
-    if (ehCrossSite(req)) return pagina('DOG Citizen', 'Open this from inside the game.', 403)
-    if (await porta.freioIp(req, 'citizen-x', TETOS_IP.carteira)) return paginaRecusa('rate')
-    const conta = await porta.sessao(req)
-    if (!conta) return pagina('DOG Citizen', 'Connect your wallet in the game first, then try again.', 401)
-    if (await porta.freioConta(`citizen-x:${conta}`, 3)) return paginaRecusa('rate')
-    const r = await xInicio(d, conta)
-    if (!r.ok) return paginaRecusa(r.why)
-    return new Response(null, { status: 302, headers: { ...NO_STORE, Location: r.url, 'Referrer-Policy': 'no-referrer' } })
-  }).then(comoPagina)
-}
-
-/** GET /api/dogcity/citizen/x/callback?code&state (ou ?error): a volta do X */
-export function xVoltar(req: Request, d: CitizenDeps, porta: PortaHttp): Promise<Response> {
-  return protegido(async () => {
-    if (await porta.freioIp(req, 'citizen-x', TETOS_IP.carteira)) return paginaRecusa('rate')
-    const conta = await porta.sessao(req)
-    if (!conta) return pagina('DOG Citizen', 'Your game session was not found in this browser. Open the X step again from the game.', 401)
-    const q = new URL(req.url).searchParams
-    const r = await xRetorno(d, conta, { code: q.get('code'), state: q.get('state'), error: q.get('error') })
-    if (!r.ok) return paginaRecusa(r.why)
-    return pagina('X account linked', `@${r.username} is now linked to your DOG Citizen record. You can close this tab and go back to the game.`, 200)
-  }).then(comoPagina)
-}
-
 // ── administração: quem não é admin vê 404 (a sala não se anuncia), como o resto de /api/admin ──────────────────
 const naoExiste = (): Response => json({ error: 'Not found.' }, 404)
 
@@ -295,5 +258,145 @@ export function agirNoAdmin(req: Request, d: AdminDeps, porta: PortaHttp): Promi
     if (!lido.ok) return erro(lido.status, 'Invalid JSON.', 'bad_body')
     const r = await agirAdmin(d, admin, lido.valor)
     return json(r, r.ok === false ? 409 : 200)
+  })
+}
+
+// ── Discord (063): o login com Discord e o cargo Citizen ──────────────────────────────────────────────────────────
+const VOLTAR: [string, string] = ['Back to DOG CITY', '/city/']
+
+/**
+ * GET /api/dogcity/citizen/discord: com a sessão da carteira, manda para o Discord com um `state` assinado (a conta, o host
+ * e um nonce) e um cookie de uso único com o mesmo nonce. Sem as chaves do Discord: 404.
+ */
+export function comecarDiscord(req: Request, d: CitizenDeps, porta: PortaHttp, cfg: DiscordConfig | null): Promise<Response> {
+  return protegido(async () => {
+    if (!cfg) return recusa('not_found')
+    if (await porta.freioIp(req, 'citizen-discord', TETOS_IP.discord)) return freio()
+    const host = hostDaVolta(req, hostsPermitidos())
+    const endereco = await porta.sessao(req)
+    if (!endereco) return pagina('Sign in first', ['Open DOG CITY, connect your wallet and sign in. Then tap Join the Discord again in the DOG Phone.'], [VOLTAR], 401)
+    const conta = await d.rpc('dogcity_phone_account_of', { p_address: endereco, p_create: true })
+    if (typeof conta !== 'string') return pagina('Something went wrong', ['Try again in a moment.'], [VOLTAR], 503)
+    const nonce = novoNonce()
+    const state = assinarEstado(cfg.clientSecret, { a: conta, h: host, n: nonce, e: d.agora() + PRAZO_MS })
+    return new Response(null, {
+      status: 302,
+      headers: { ...NO_STORE, Location: urlDeAutorizacao(cfg, urlDaVolta(host), state), 'Set-Cookie': cookieDoNonce(nonce, host, PRAZO_MS / 1000), 'Referrer-Policy': 'no-referrer' },
+    })
+  })
+}
+
+/**
+ * GET /api/dogcity/citizen/discord/callback?code&state: confere o state (assinatura, prazo e o cookie do mesmo navegador),
+ * troca o código, lê quem é, vincula à conta e põe a pessoa no servidor (com o cargo se ela já é Citizen).
+ */
+export function voltaDoDiscord(req: Request, d: CitizenDeps, porta: PortaHttp, cfg: DiscordConfig | null, busca: Busca = fetch): Promise<Response> {
+  return protegido(async () => {
+    if (!cfg) return recusa('not_found')
+    if (await porta.freioIp(req, 'citizen-discord', TETOS_IP.discord)) return freio()
+    const q = new URL(req.url).searchParams
+    const e = lerEstado(cfg.clientSecret, q.get('state'), d.agora())
+    const host = e?.h ?? hostDaVolta(req, hostsPermitidos())
+    const limpa = { 'Set-Cookie': cookieDoNonce('', host, 0) }
+    const pag = (titulo: string, linhas: string[], links: Array<[string, string]>, status = 200) => pagina(titulo, linhas, links, status, limpa)
+    const nonce = lerCookie(req, COOKIE)
+    if (!e || !nonce || nonce !== e.n) return pag('This link expired', ['It was opened too late or in another browser. Go back to DOG CITY and tap Join the Discord again.'], [VOLTAR], 400)
+    if (q.get('error')) return pag('Discord not linked', ['The Discord window was closed before access was allowed. Nothing changed.'], [VOLTAR])
+    const code = q.get('code')
+    if (!code || code.length > 200) return pag('This link expired', ['Go back to DOG CITY and tap Join the Discord again.'], [VOLTAR], 400)
+    const token = await trocarCodigo(cfg, code, urlDaVolta(e.h), busca)
+    const u = token ? await quemSou(token, busca) : null
+    if (!token || !u) return pag('Discord did not answer', ['Try again in a moment.'], [VOLTAR], 502)
+    const r = (await d.rpc('dogcity_citizen_discord_link', { p_account: e.a, p_discord_id: u.id, p_name: u.nome })) as Record<string, unknown> | null
+    if (r?.ok !== true) {
+      if (r?.why === 'discord_in_use') return pag('Discord already linked', ['This Discord account is linked to another DOG CITY wallet. One Discord per citizen.'], [VOLTAR], 409)
+      return pag('Something went wrong', ['Try again in a moment.'], [VOLTAR], 503)
+    }
+    const devido = r.due === true
+    const entrou = await entrarNoServidor(cfg, u.id, token, devido, busca)
+    let cargo: 'granted' | 'later' | 'failed' = 'later'
+    if (devido && entrou.ok && !entrou.ja) {
+      await d.rpc('dogcity_citizen_discord_role', { p_account: e.a, p_ok: true, p_error: null })
+      cargo = 'granted'
+    } else if (devido && entrou.ok) {
+      cargo = (await darCargoDiscord(d, e.a).catch(() => null))?.role_state === 'granted' ? 'granted' : 'failed'
+    } else if (devido && !entrou.ok) {
+      await d.rpc('dogcity_citizen_discord_role', { p_account: e.a, p_ok: false, p_error: entrou.error })
+      cargo = 'failed'
+    }
+    const abrir: [string, string] = ['Open Discord', `https://discord.com/channels/${cfg.guildId}`]
+    if (!entrou.ok) {
+      const linhas = [`Linked as ${u.nome}. We could not add you to the DOG CITY server automatically.`]
+      if (cfg.invite) linhas.push('Join with the invite below; your Citizen role follows you.')
+      return pag('Discord linked', linhas, cfg.invite ? [['Join the server', cfg.invite], VOLTAR] : [VOLTAR])
+    }
+    const papel =
+      cargo === 'granted'
+        ? 'Your Citizen role is on.'
+        : cargo === 'failed'
+          ? 'Your Citizen role is on its way: the bot tries again when you open the Citizen screen.'
+          : 'Your Citizen role arrives the moment you become a DOG CITY Citizen: land, licence and the missions in the DOG Phone.'
+    return pag("You're in the DOG CITY Discord", [`Linked as ${u.nome}.`, papel, 'You can close this tab and go back to the city.'], [abrir, VOLTAR])
+  })
+}
+
+// ── X (063, 08/12): conectar o X antes das missões, o filtro contra conta duplicada ─────────────────────────────────
+
+/**
+ * GET /api/dogcity/citizen/x: com a sessão da carteira, manda para o X (OAuth 2.0 + PKCE) com um `state` assinado (a conta, o
+ * host e um nonce) e um cookie de uso único com o nonce e o code_verifier. Sem as chaves do X: 404.
+ */
+export function comecarX(req: Request, d: CitizenDeps, porta: PortaHttp, cfg: X.XConfig | null): Promise<Response> {
+  return protegido(async () => {
+    if (!cfg) return recusa('not_found')
+    if (await porta.freioIp(req, 'citizen-x', TETOS_IP.x)) return freio()
+    const host = hostDaVolta(req, hostsPermitidos())
+    const endereco = await porta.sessao(req)
+    if (!endereco) return pagina('Sign in first', ['Open DOG CITY, connect your wallet and sign in. Then tap Connect X again in the DOG Phone.'], [VOLTAR], 401)
+    const conta = await d.rpc('dogcity_phone_account_of', { p_address: endereco, p_create: true })
+    if (typeof conta !== 'string') return pagina('Something went wrong', ['Try again in a moment.'], [VOLTAR], 503)
+    const nonce = X.novoNonce()
+    const verificador = X.novoVerificador()
+    const state = X.assinarEstado(cfg.clientSecret, { a: conta, h: host, n: nonce, e: d.agora() + X.PRAZO_MS })
+    return new Response(null, {
+      status: 302,
+      headers: { ...NO_STORE, Location: X.urlDeAutorizacao(cfg, X.urlDaVolta(host), state, verificador), 'Set-Cookie': X.cookieDoInicio(nonce, verificador, host, X.PRAZO_MS / 1000), 'Referrer-Policy': 'no-referrer' },
+    })
+  })
+}
+
+/**
+ * GET /api/dogcity/citizen/x/callback?code&state: confere o state (assinatura, prazo e o cookie do mesmo navegador), troca o
+ * código (com o code_verifier do cookie), lê quem é (uma leitura paga) e vincula à conta. Um X serve a UMA conta, para sempre.
+ */
+export function voltaDoX(req: Request, d: CitizenDeps, porta: PortaHttp, cfg: X.XConfig | null, busca: Busca = fetch): Promise<Response> {
+  return protegido(async () => {
+    if (!cfg) return recusa('not_found')
+    if (await porta.freioIp(req, 'citizen-x', TETOS_IP.x)) return freio()
+    const q = new URL(req.url).searchParams
+    const e = X.lerEstado(cfg.clientSecret, q.get('state'), d.agora())
+    const host = e?.h ?? hostDaVolta(req, hostsPermitidos())
+    const limpa = { 'Set-Cookie': X.apagarCookie(host) }
+    const pag = (titulo: string, linhas: string[], links: Array<[string, string]>, status = 200) => pagina(titulo, linhas, links, status, limpa)
+    const ck = X.lerCookieInicio(lerCookie(req, X.COOKIE))
+    if (!e || !ck || ck.nonce !== e.n) return pag('This link expired', ['It was opened too late or in another browser. Go back to DOG CITY and tap Connect X again.'], [VOLTAR], 400)
+    if (q.get('error')) return pag('X not connected', ['The X window was closed before access was allowed. Nothing changed.'], [VOLTAR])
+    const code = q.get('code')
+    if (!code || code.length > 600) return pag('This link expired', ['Go back to DOG CITY and tap Connect X again.'], [VOLTAR], 400)
+    const token = await X.trocarCodigo(cfg, code, X.urlDaVolta(e.h), ck.verificador, busca)
+    const u = token ? await X.quemSou(token, busca) : null
+    if (!token || !u) return pag('X did not answer', ['Try again in a moment.'], [VOLTAR], 502)
+    const r = (await d.rpc('dogcity_citizen_x_bind', { p_account: e.a, p_x_id: u.id, p_handle: u.handle, p_created_at: u.criadaEm, p_followers: u.seguidores })) as Record<string, unknown> | null
+    if (r?.ok !== true) {
+      if (r?.why === 'x_in_use') return pag('X already linked', ['This X account is linked to another DOG CITY wallet. One X account per citizen.'], [VOLTAR], 409)
+      if (r?.why === 'x_already_linked') return pag('Another X is linked', [`This wallet is already linked to @${String(r.handle ?? '')}. One X account per citizen; to change it, ask DOG CITY support.`], [VOLTAR], 409)
+      return pag('Something went wrong', ['Try again in a moment.'], [VOLTAR], 503)
+    }
+    const regra = await regraDoX(d)
+    const dias = X.idadeEmDias(u.criadaEm, d.agora())
+    if (regra.min_age_days > 0 && dias < regra.min_age_days) {
+      return pag('X connected, but too new', [`Linked as @${u.handle}.`, `This X account is ${dias} days old. DOG Citizen needs an X account at least ${regra.min_age_days} days old.`], [VOLTAR])
+    }
+    return pag('X connected', [`Linked as @${u.handle}.`, 'You can close this tab, go back to the city and join DOG Citizen.'], [VOLTAR])
   })
 }
