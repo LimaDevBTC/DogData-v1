@@ -99,13 +99,23 @@ export function urlDeAutorizacao(cfg: XConfig, volta: string, state: string, ver
   return `${AUTORIZAR}?${q.toString()}`
 }
 
+/**
+ * O domínio do cookie. 15/12: o jogo (play.dogcity.space) repassa /api ao DogData sem o host original, então o servidor manda
+ * o X voltar a dogcity.space; um cookie só do play não chegava lá e a volta dava "This link expired". Num host da DOG CITY o
+ * cookie vale para dogcity.space e todos os subdomínios.
+ */
+export function dominioDoCookie(host: string): string {
+  const h = host.split(':')[0]!.toLowerCase()
+  return h === 'dogcity.space' || h.endsWith('.dogcity.space') ? '; Domain=dogcity.space' : ''
+}
+
 /** o cookie de uso único: `<nonce>.<verificador>` */
 export function cookieDoInicio(nonce: string, verificador: string, host: string, maxAge: number): string {
-  return `${COOKIE}=${nonce}.${verificador}; Path=${CAMINHO}; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${ehLocal(host) ? '' : '; Secure'}`
+  return `${COOKIE}=${nonce}.${verificador}; Path=${CAMINHO}${dominioDoCookie(host)}; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${ehLocal(host) ? '' : '; Secure'}`
 }
 
 export function apagarCookie(host: string): string {
-  return `${COOKIE}=; Path=${CAMINHO}; Max-Age=0; HttpOnly; SameSite=Lax${ehLocal(host) ? '' : '; Secure'}`
+  return `${COOKIE}=; Path=${CAMINHO}${dominioDoCookie(host)}; Max-Age=0; HttpOnly; SameSite=Lax${ehLocal(host) ? '' : '; Secure'}`
 }
 
 export function lerCookieInicio(bruto: string | null): { nonce: string; verificador: string } | null {

@@ -1,7 +1,7 @@
 // DOG Citizen x X (063, 08/12): o state assinado, o PKCE, a leitura do users/me e as rotas sem as chaves.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assinarEstado, desafioPkce, idadeEmDias, lerCookieInicio, lerEstado, novoVerificador, quemSou, urlDeAutorizacao, xConfig } from './x'
+import { apagarCookie, assinarEstado, cookieDoInicio, desafioPkce, idadeEmDias, lerCookieInicio, lerEstado, novoVerificador, quemSou, urlDeAutorizacao, xConfig } from './x'
 import type { Busca } from './discord'
 import { comecarX, voltaDoX, type PortaHttp } from './http'
 import type { CitizenDeps } from './service'
@@ -63,9 +63,21 @@ test('x: sem chaves as rotas respondem 404; sem sessão a página pede login; o 
   const r = await comecarX(req, d, comSessao, cfg)
   assert.equal(r.status, 302)
   assert.match(r.headers.get('Location') ?? '', /^https:\/\/x\.com\/i\/oauth2\/authorize\?/)
-  assert.match(r.headers.get('Set-Cookie') ?? '', /^dg_x=[0-9a-f]{32}\.[A-Za-z0-9_-]{43,128}; Path=\/api\/dogcity\/citizen\/x; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/)
+  assert.match(r.headers.get('Set-Cookie') ?? '', /^dg_x=[0-9a-f]{32}\.[A-Za-z0-9_-]{43,128}; Path=\/api\/dogcity\/citizen\/x; Domain=dogcity\.space; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/)
   // a volta sem o cookie do mesmo navegador: expirado, e o cookie é apagado
   const v = await voltaDoX(new Request('https://play.dogcity.space/api/dogcity/citizen/x/callback?code=c&state=s'), d, porta, cfg)
   assert.equal(v.status, 400)
   assert.match(v.headers.get('Set-Cookie') ?? '', /Max-Age=0/)
+})
+
+test('x: o cookie do início vale em todo dogcity.space (o jogo começa no play, o X volta a dogcity.space)', () => {
+  const n = 'a'.repeat(32)
+  const v = 'b'.repeat(43)
+  for (const h of ['dogcity.space', 'play.dogcity.space', 'www.dogcity.space']) {
+    assert.match(cookieDoInicio(n, v, h, 600), /; Domain=dogcity\.space;/)
+    assert.match(apagarCookie(h), /; Domain=dogcity\.space;/)
+  }
+  assert.doesNotMatch(cookieDoInicio(n, v, 'www.dogdata.xyz', 600), /Domain=/)
+  assert.doesNotMatch(cookieDoInicio(n, v, 'localhost:3000', 600), /Domain=/)
+  assert.doesNotMatch(cookieDoInicio(n, v, 'evildogcity.space', 600), /Domain=/)
 })
