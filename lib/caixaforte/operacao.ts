@@ -74,9 +74,15 @@ export function resumirOperacao(l: LinhasOperacao, agora: number) {
       total: l.drops.length,
       pagos: l.drops.length - dropsAPagar.length,
       dogEntregue: l.drops.filter((d) => d.paid_txid).reduce((s, d) => s + n(d.amount), 0),
-      aPagar: dropsAPagar.map((d) => ({
-        slot: d.slot, kind: d.kind, handle: handle.get(d.wallet) ?? null, wallet: d.wallet, lot: d.lot, amount: n(d.amount), claimedAt: d.claimed_at,
-      })),
+      // o mais antigo primeiro, com o prazo das 24 h do cartão do drop: o topo da caixaforte (fundador, 14/12).
+      // Pagar: POST /api/caixaforte/drops/pago com o slot e o txid (lib/game/drop/pago.ts).
+      aPagar: [...dropsAPagar].sort((a, b) => Date.parse(a.claimed_at) - Date.parse(b.claimed_at)).map((d) => {
+        const prazo = Date.parse(d.claimed_at) + DIA_MS
+        return {
+          slot: d.slot, kind: d.kind, handle: handle.get(d.wallet) ?? null, wallet: d.wallet, lot: d.lot, amount: n(d.amount), claimedAt: d.claimed_at,
+          prazo: Number.isFinite(prazo) ? new Date(prazo).toISOString() : null, atrasado: Number.isFinite(prazo) && agora > prazo,
+        }
+      }),
     },
     creditosPendentes: {
       pagos: l.creditos.filter((c) => c.status === 'paid').length,

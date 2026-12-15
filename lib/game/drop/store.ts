@@ -41,6 +41,8 @@ export interface DropStore {
   history(limit: number): Promise<ClaimRow[]>
   /** os @handles das carteiras (dogcity_profiles); carteira sem handle não entra no mapa */
   handlesOf(wallets: string[]): Promise<Map<string, string>>
+  /** marca o drop como pago (pago.ts), só se ainda não estava pago: true = esta chamada marcou */
+  markPaid(slot: string, txid: string, paidAt: number): Promise<boolean>
 }
 
 const bad = (fn: string): never => { throw new Error(`${fn}: unexpected answer`) }
@@ -142,6 +144,14 @@ export function dropStore(db: SupabaseClient, signal?: AbortSignal): DropStore {
       }
       for (const w of unicas) { const h = porEndereco.get(w.toLowerCase()); if (h) out.set(w, h) }
       return out
+    },
+    async markPaid(slot, txid, paidAt) {
+      // `paid_txid is null` na mesma escrita: dois cliques (ou dois sócios) nunca sobrescrevem um pagamento
+      const { data, error } = await sig(db.from('dogcity_drop_claim').update({ paid_txid: txid, paid_at: iso(paidAt) })
+        .eq('slot', slot).is('paid_txid', null).select('slot'))
+      if (error) throw new Error(`dogcity_drop_claim: ${error.message || 'database error'}`)
+      if (!Array.isArray(data)) return bad('dogcity_drop_claim')
+      return data.length === 1
     },
   }
 }

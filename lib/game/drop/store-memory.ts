@@ -43,6 +43,15 @@ export class MemoryDropStore implements DropStore {
   async history(limit: number) {
     return [...this.claims.values()].sort((a, b) => b.at - a.at).slice(0, limit)
   }
+  /** quando foi marcado (o paid_at), para o teste conferir */
+  pagoEm = new Map<string, number>()
+  async markPaid(slot: string, txid: string, paidAt: number) {
+    const c = this.claims.get(slot)
+    if (!c || c.paidTxid) return false
+    this.claims.set(slot, { ...c, paidTxid: txid })
+    this.pagoEm.set(slot, paidAt)
+    return true
+  }
   async handlesOf(wallets: string[]) {
     const out = new Map<string, string>()
     for (const w of wallets) { const h = this.handles.get(w); if (h) out.set(w, h) }
