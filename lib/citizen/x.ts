@@ -109,6 +109,24 @@ export function dominioDoCookie(host: string): string {
   return h === 'dogcity.space' || h.endsWith('.dogcity.space') ? '; Domain=dogcity.space' : ''
 }
 
+/** o que a volta do X diz ao jogo (?x_volta=): o jogo traduz e reabre o DOG Citizen */
+export type ResultadoVolta = 'ok' | 'nova' | 'em_uso' | 'outra' | 'cancelado' | 'expirou' | 'falhou'
+export const JOGO_PADRAO = 'https://play.dogcity.space/city/'
+/** o endereço do jogo com o resultado; DOGCITY_JOGO_URL troca o jogo (um localhost no dev) */
+export function urlDoJogo(r: ResultadoVolta, env: Record<string, string | undefined> = process.env): string {
+  const bruto = (env.DOGCITY_JOGO_URL ?? '').trim()
+  let base = JOGO_PADRAO
+  try {
+    const u = new URL(bruto)
+    if ((u.protocol === 'https:' && /(^|\.)dogcity\.space$/.test(u.hostname)) || (u.protocol === 'http:' && ehLocal(u.host))) base = u.toString()
+  } catch {
+    /* sem env ou env ruim: o jogo publicado */
+  }
+  const u = new URL(base)
+  u.searchParams.set('x_volta', r)
+  return u.toString()
+}
+
 /** o cookie de uso único: `<nonce>.<verificador>` */
 export function cookieDoInicio(nonce: string, verificador: string, host: string, maxAge: number): string {
   return `${COOKIE}=${nonce}.${verificador}; Path=${CAMINHO}${dominioDoCookie(host)}; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${ehLocal(host) ? '' : '; Secure'}`

@@ -1,7 +1,7 @@
 // DOG Citizen x X (063, 08/12): o state assinado, o PKCE, a leitura do users/me e as rotas sem as chaves.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { apagarCookie, assinarEstado, cookieDoInicio, desafioPkce, idadeEmDias, lerCookieInicio, lerEstado, novoVerificador, quemSou, urlDeAutorizacao, xConfig } from './x'
+import { apagarCookie, assinarEstado, cookieDoInicio, urlDoJogo, desafioPkce, idadeEmDias, lerCookieInicio, lerEstado, novoVerificador, quemSou, urlDeAutorizacao, xConfig } from './x'
 import type { Busca } from './discord'
 import { comecarX, voltaDoX, type PortaHttp } from './http'
 import type { CitizenDeps } from './service'
@@ -66,13 +66,22 @@ test('x: sem chaves as rotas respondem 404; sem sessão a página pede login; o 
   assert.match(r.headers.get('Set-Cookie') ?? '', /^dg_x=[0-9a-f]{32}\.[A-Za-z0-9_-]{43,128}; Path=\/api\/dogcity\/citizen\/x; Domain=dogcity\.space; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/)
   // a volta sem o cookie do mesmo navegador: expirado, e o cookie é apagado
   const v = await voltaDoX(new Request('https://play.dogcity.space/api/dogcity/citizen/x/callback?code=c&state=s'), d, porta, cfg)
-  assert.equal(v.status, 400)
+  assert.equal(v.status, 302)
+  assert.equal(v.headers.get('Location'), 'https://play.dogcity.space/city/?x_volta=expirou')
   assert.match(v.headers.get('Set-Cookie') ?? '', /Max-Age=0/)
+  // o X recusado pelo jogador: de volta ao jogo, sem nada mudar
+  const est = assinarEstado(SEG, { a: 'conta-1', h: 'dogcity.space', n: 'a'.repeat(32), e: Date.now() + 60_000 })
+  const comCookie = (url: string) => new Request(url, { headers: { cookie: `dg_x=${'a'.repeat(32)}.${'b'.repeat(43)}` } })
+  const c = await voltaDoX(comCookie(`https://dogcity.space/api/dogcity/citizen/x/callback?error=access_denied&state=${encodeURIComponent(est)}`), d, porta, cfg)
+  assert.equal(c.headers.get('Location'), 'https://play.dogcity.space/city/?x_volta=cancelado')
 })
 
 test('x: o cookie do início vale em todo dogcity.space (o jogo começa no play, o X volta a dogcity.space)', () => {
   const n = 'a'.repeat(32)
   const v = 'b'.repeat(43)
+  assert.equal(urlDoJogo('ok', {}), 'https://play.dogcity.space/city/?x_volta=ok')
+  assert.equal(urlDoJogo('nova', { DOGCITY_JOGO_URL: 'http://localhost:5180/city/' }), 'http://localhost:5180/city/?x_volta=nova')
+  assert.equal(urlDoJogo('ok', { DOGCITY_JOGO_URL: 'https://evil.example/city/' }), 'https://play.dogcity.space/city/?x_volta=ok')
   for (const h of ['dogcity.space', 'play.dogcity.space', 'www.dogcity.space']) {
     assert.match(cookieDoInicio(n, v, h, 600), /; Domain=dogcity\.space;/)
     assert.match(apagarCookie(h), /; Domain=dogcity\.space;/)
