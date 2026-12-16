@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T04:33:38.717555+00:00",
+  "generated_at": "2026-12-16T05:30:49.342219+00:00",
   "data_source": {
     "forensic_behavioral_analysis": "data/forensic_behavioral_analysis.json",
     "chain_stats_jsonl": "data/diamond_paws_analysis/chain_stats.jsonl",
@@ -16,35 +16,35 @@
     }
   },
   "totals": {
-    "diamond_paws_with_stats": 18781,
+    "diamond_paws_with_stats": 18780,
     "diamond_paws_missing_stats": 0,
-    "total_airdrop_dog": 19253622228.0,
-    "pct_of_supply": 19.253622228
+    "total_airdrop_dog": 19252732422.0,
+    "pct_of_supply": 19.252732421999998
   },
   "lost_relaxed": {
     "count": 2986,
-    "pct_of_diamond_paws": 15.89904690911027,
+    "pct_of_diamond_paws": 15.89989350372737,
     "dog_locked": 2846489394.0,
-    "pct_of_diamond_paws_dog": 14.784175986690082,
+    "pct_of_diamond_paws_dog": 14.784859268845036,
     "pct_of_supply": 2.846489394
   },
   "lost_strict": {
     "count": 1,
-    "pct_of_diamond_paws": 0.005324530110217773,
+    "pct_of_diamond_paws": 0.005324813631522897,
     "dog_locked": 889806.0,
-    "pct_of_diamond_paws_dog": 0.004621499214345133,
+    "pct_of_diamond_paws_dog": 0.004621712806766188,
     "pct_of_supply": 0.0008898059999999999
   },
   "active_after_airdrop": {
-    "count": 15795,
-    "pct_of_diamond_paws": 84.10095309088973,
-    "dog_held": 16407132834.0,
+    "count": 15794,
+    "pct_of_diamond_paws": 84.10010649627263,
+    "dog_held": 16406243028.0,
     "spent_txo_buckets": {
       "100+": 1839,
       "21-100": 4089,
       "6-20": 5132,
       "2-5": 2838,
-      "1": 1897
+      "1": 1896
     },
     "note": "These wallets sent something (BTC, other runes\u2026) but their DOG balance equals the airdrop amount \u2014 they're alive HODLers, not lost."
   },
@@ -83,7 +83,7 @@
     },
     "active": {
       "p2tr": 13207,
-      "p2sh": 324,
+      "p2sh": 323,
       "p2wpkh/p2wsh": 2121,
       "p2pkh": 143
     }
