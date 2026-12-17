@@ -8,7 +8,7 @@ export const CAMPAIGN_ID = 'founding_s01'
 export const PROGRAM_NAME = 'DOG Citizen'
 
 /** ids ESTÁVEIS das dez missões (a ordem da tela vem de `ord` na definição) */
-export const MISSION_IDS = ['bitflow', 'kraken_hq', 'xverse', 'the_block', 'vincent_house', 'land', 'licence', 'dog_social', 'cathedral', 'sphere', 'satoshi_plaza', 'ord_museum', 'casino_palace', 'goal_arena'] as const
+export const MISSION_IDS = ['bitflow', 'kraken_hq', 'xverse', 'the_block', 'vincent_house', 'land', 'licence', 'dog_social', 'cathedral', 'sphere', 'satoshi_plaza', 'ord_museum', 'casino_palace', 'goal_arena', 'unisat'] as const
 export type MissionId = (typeof MISSION_IDS)[number]
 export type MissionKind = 'link_out' | 'video' | 'interact' | 'play_start' | 'asset_land' | 'asset_licence' | 'social_post'
 

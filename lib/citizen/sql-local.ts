@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Rpc } from './service'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
-const MIGRACOES = ['046_dogcity_phone.sql', '047_dogcity_phone_calls_wall.sql', '048_dogcity_phone_photos.sql', '049_dogcity_phone_avatar.sql', '054_dogcity_phone_photo_place.sql', '055_dogcity_citizen.sql', '064_dogcity_citizen_x.sql', '065_dogcity_citizen_x_acesso.sql', '066_dogcity_citizen_onboard.sql']
+const MIGRACOES = ['046_dogcity_phone.sql', '047_dogcity_phone_calls_wall.sql', '048_dogcity_phone_photos.sql', '049_dogcity_phone_avatar.sql', '054_dogcity_phone_photo_place.sql', '055_dogcity_citizen.sql', '064_dogcity_citizen_x.sql', '065_dogcity_citizen_x_acesso.sql', '066_dogcity_citizen_onboard.sql', '067_dogcity_citizen_unisat.sql']
 const PASTA = (m: string) => join(AQUI, '..', '..', 'supabase', 'migrations', m)
 
 /** da 042, só o livro (o dia do jogo, as tabelas, as travas e os ajudantes): o resto depende dos carros (039) e dos saves */
