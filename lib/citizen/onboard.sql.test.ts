@@ -442,3 +442,26 @@ test('067 sobre a produção: a UNISAT HQ entra por último (15ª, obrigatória,
   await assert.rejects(db.exec(await lerMigracao('067_dogcity_citizen_unisat_rollback.sql')), /already opened/)
   await db.fechar()
 })
+
+test('068 sobre a produção: a zona da sphere vai para a cúpula (0, -525), mesmo com a campanha aberta, uma vez só', { skip: pular }, async () => {
+  const db = await producaoDe1412()
+  await db.exec(await lerMigracao(MIGRACAO_066))
+  await db.exec(await lerMigracao('067_dogcity_citizen_unisat.sql'))
+  await db.sql(`update public.dogcity_citizen_campaign set opened_at = now(), state = 'open' where id = $1`, [C])
+  const zona = async () => (await db.sql(`select version, config from public.dogcity_citizen_mission_def where campaign_id = $1 and id = 'sphere'`, [C]))[0] as { version: number; config: { zone: unknown; videos: unknown[] } }
+  const antes = await zona()
+  assert.deepEqual(antes.config.zone, { x: 0, z: -620, r: 90 })
+  await db.exec(await lerMigracao('068_dogcity_citizen_sphere_zona.sql'))
+  await db.exec(await lerMigracao('068_dogcity_citizen_sphere_zona.sql'))
+  const depois = await zona()
+  assert.deepEqual(depois.config.zone, { x: 0, z: -525, r: 90 })
+  assert.equal(depois.version, antes.version + 1)
+  assert.deepEqual(depois.config.videos, antes.config.videos)
+  assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_audit where action = 'mission_zone_fix' and subject = 'sphere'`))[0]!.n, 1)
+  // as poltronas da frente (z -470), do meio (-525) e dos lados (+-70, -525) ficam dentro; o portal na praca (-427) fora
+  const dentro = (x: number, z: number) => Math.hypot(x - 0, z + 525) <= 90
+  assert.deepEqual([dentro(0, -470), dentro(0, -525), dentro(70, -525), dentro(-70, -525), dentro(0, -427)], [true, true, true, true, false])
+  await db.exec(await lerMigracao('068_dogcity_citizen_sphere_zona_rollback.sql'))
+  assert.deepEqual((await zona()).config.zone, { x: 0, z: -620, r: 90 })
+  await db.fechar()
+})
