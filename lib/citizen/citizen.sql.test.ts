@@ -147,7 +147,7 @@ test('inscrição: pede handle e a versão dos termos em vigor; repetir não cri
   assert.ok(r1.ok && r2.ok && r1.citizen === r2.citizen)
   assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_enrollment`))[0]!.n, 1)
   const v = (await visao(d, end(1)))!
-  assert.deepEqual([v.me?.stage, v.me?.handle, v.missions.length, v.me?.required_count], ['in_progress', 'ana', 14, 14], 'as dez da 055 e as quatro visitas da 063')
+  assert.deepEqual([v.me?.stage, v.me?.handle, v.missions.length, v.me?.required_count], ['in_progress', 'ana', 15, 15], 'as dez da 055, as quatro visitas da 063 e a UniSat da 067')
   await db.fechar()
 })
 
