@@ -16,6 +16,7 @@ Os **50 primeiros** Citizens ganham **20.000 $DOG cada (1.000.000 no total) + 50
 | Datas | `starts_at` e `ends_at` obrigatórias | opcionais: vale desde que abre, até fechar ou acabar o orçamento |
 | Vídeos das missões | sem vídeo (missão bloqueada) | Kraken `kraken_dog_home` (52,8 s), Sphere `dog_army` (48,3 s) |
 | Missões | dez | **+4 visitas** (`interact`, alvo `visit_point`, a regra da Catedral): `satoshi_plaza` (0, 40, r 120), `ord_museum` (467,65, -270, r 70), `casino_palace` (304,06, 304,06, r 90), `goal_arena` (3067,78, 822,01, r 150). O ponto fica na porta de cada lugar (`vista.jogador` do catálogo do jogo) |
+| Missão 15 (067, 17/12) | — | **`unisat`** (`interact`, alvo `unihexa`, a regra da Xverse): abrir o telão da UniHexa no andar "Runes · UniHexa" da UNISAT HQ (-323,28, -444,96, r 80). Obrigatória e a última. A 067 só insere com a campanha ainda fechada |
 
 O modo de pagamento é regra da campanha (`payout.mode`): `manual` ou `batch`. Com `batch` (ou sem o campo) tudo é como na
 055: as pendências, o lote, o painel. Nada do caminho do lote foi removido.

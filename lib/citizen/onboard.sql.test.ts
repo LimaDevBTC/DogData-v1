@@ -120,9 +120,11 @@ test('063: as pendências no modo manual são as mesmas no SQL e no TypeScript; 
       ['ord_museum', 12, 'interact', true, true, ['visit_point'], 70],
       ['casino_palace', 13, 'interact', true, true, ['visit_point'], 90],
       ['goal_arena', 14, 'interact', true, true, ['visit_point'], 150],
+      // a 067 (17/12): a UNISAT HQ por ultimo, abrir o telao da UniHexa
+      ['unisat', 15, 'interact', true, true, ['unihexa'], 80],
     ],
   )
-  assert.equal(((await db.sql(`select count(*)::int as n from public.dogcity_citizen_mission_def where campaign_id = $1`, [C])) as [{ n: number }])[0].n, 14)
+  assert.equal(((await db.sql(`select count(*)::int as n from public.dogcity_citizen_mission_def where campaign_id = $1`, [C])) as [{ n: number }])[0].n, 15)
   await db.fechar()
 })
 
@@ -418,5 +420,25 @@ test('066 com alguém já inscrito: a regra em vigor fica como está e o X da 06
   assert.equal((await db.sql(`select to_regclass('public.dogcity_citizen_x_link') t`))[0]!.t, null)
   const [log] = await db.sql(`select detail from public.dogcity_citizen_audit where action = 'x_064_retired'`)
   assert.deepEqual(log!.detail, { rows: 1, moved: 1 })
+  await db.fechar()
+})
+
+test('067 sobre a produção: a UNISAT HQ entra por último (15ª, obrigatória, abrir a UniHexa), uma vez só; aberta, nada muda', { skip: pular }, async () => {
+  const db = await producaoDe1412()
+  await db.exec(await lerMigracao(MIGRACAO_066))
+  await db.exec(await lerMigracao('067_dogcity_citizen_unisat.sql'))
+  await db.exec(await lerMigracao('067_dogcity_citizen_unisat.sql'))
+  const ms = await db.sql(`select id, ord, kind, required, enabled, config from public.dogcity_citizen_mission_def where campaign_id = $1 order by ord`, [C])
+  assert.equal(ms.length, 15)
+  const u = ms[ms.length - 1]!
+  assert.deepEqual([u.id, u.ord, u.kind, u.required, u.enabled], ['unisat', 15, 'interact', true, true])
+  assert.deepEqual(u.config, { zone: { x: -323.28, z: -444.96, r: 80 }, targets: ['unihexa'] })
+  assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_audit where action = 'mission_add' and subject = 'unisat'`))[0]!.n, 1)
+  // o rollback tira; com a campanha aberta a 067 não mexe nas missões congeladas
+  await db.exec(await lerMigracao('067_dogcity_citizen_unisat_rollback.sql'))
+  await db.sql(`update public.dogcity_citizen_campaign set opened_at = now(), state = 'open' where id = $1`, [C])
+  await db.exec(await lerMigracao('067_dogcity_citizen_unisat.sql'))
+  assert.equal((await db.sql(`select count(*)::int n from public.dogcity_citizen_mission_def where campaign_id = $1`, [C]))[0]!.n, 14)
+  await assert.rejects(db.exec(await lerMigracao('067_dogcity_citizen_unisat_rollback.sql')), /already opened/)
   await db.fechar()
 })
