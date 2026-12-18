@@ -36,6 +36,7 @@ const base = (): LinhasCitizens => ({
     { account: 'a1', x_handle: 'ana_x', x_created_at: '2026-12-01T00:00:00Z', followers: 3, linked_at: '2026-12-17T10:01:00Z' },
     { account: 'a2', x_handle: 'bia_x', x_created_at: '2020-01-01T00:00:00Z', followers: 900, linked_at: '2026-12-17T09:01:00Z' },
   ],
+  discords: [{ account: 'a2', discord_id: '123456789012345678', discord_name: 'bia#dc', role_state: 'granted', linked_at: '2026-12-17T09:30:00Z' }],
   alocacoes: [
     { citizen: 'e2', slot: 1, state: 'reserved', amount_dog: '20000', address: 'bc1p2', approved_at: null, paid_txid: null, paid_at: null },
     { citizen: 'e3', slot: 2, state: 'approved', amount_dog: 20000, address: 'bc1p3', approved_at: '2026-12-17T11:01:00Z', paid_txid: TX, paid_at: '2026-12-17T13:00:00Z' },
@@ -45,7 +46,7 @@ const base = (): LinhasCitizens => ({
 
 test('funil conta cada etapa e o X pela idade mínima', () => {
   const r = resumirCitizens(base(), AGORA)
-  assert.deepEqual(r.funil, { inscritos: 3, xOk: 1, missoesCompletas: 2, claim: 1, aprovados: 0, pagos: 1, espera: 0, recusados: 0 })
+  assert.deepEqual(r.funil, { inscritos: 3, xOk: 1, discord: 1, missoesCompletas: 2, claim: 1, aprovados: 0, pagos: 1, espera: 0, recusados: 0 })
 })
 
 test('missões: só as ligadas, na ordem; revogada e desligada não contam como feitas', () => {
@@ -92,4 +93,12 @@ test('sem idade mínima, qualquer X vale; campanha vazia não quebra', () => {
   const vazio = resumirCitizens({ ...base(), inscricoes: [], progresso: [], alocacoes: [], xs: [] }, AGORA)
   assert.equal(vazio.funil.inscritos, 0)
   assert.deepEqual(vazio.pessoas, [])
+})
+
+test('discord: nome, id e cargo de quem vinculou; null de quem não vinculou', () => {
+  const r = resumirCitizens(base(), AGORA)
+  assert.deepEqual(r.pessoas.find((p) => p.handle === 'bia')!.discord, { nome: 'bia#dc', id: '123456789012345678', cargo: 'granted', em: '2026-12-17T09:30:00Z' })
+  assert.equal(r.pessoas.find((p) => p.handle === 'ana')!.discord, null)
+  const { discords: _sem, ...semDiscord } = base()
+  assert.equal(resumirCitizens(semDiscord, AGORA).funil.discord, 0)
 })
