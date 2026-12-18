@@ -84,8 +84,23 @@ export function isEarnSource(v: unknown): v is string {
   return typeof v === 'string' && own(EARN_SOURCES, v)
 }
 
+/**
+ * Serviços de PREÇO FIXO (não são itens do mercado, não têm preço do dia, nada entra na mochila). A chamada do veículo pelo
+ * DOG Phone (dogcity-mundo src/veiculos/chamada/regras.ts, 18/12/2026): a MESMA tabela do jogo (PRECO_CHAMADA / ITEM_CHAMADA);
+ * mudou lá, muda aqui. O SQL 042 (dc_points_spend) aceita qualquer item ^[a-z][a-z0-9_]{1,31}$: nenhuma migração.
+ */
+export const SERVICE_PRICES: Readonly<Record<string, number>> = Object.freeze({
+  chamada_moto: 10,
+  chamada_carro: 25,
+  chamada_heli: 60,
+})
+
+export function isServiceItem(v: unknown): v is string {
+  return typeof v === 'string' && own(SERVICE_PRICES, v)
+}
+
 export function isSpendItem(v: unknown): v is string {
-  return typeof v === 'string' && SPEND_ITEMS.includes(v) && own(ITENS_PRECO, v)
+  return typeof v === 'string' && ((SPEND_ITEMS.includes(v) && own(ITENS_PRECO, v)) || isServiceItem(v))
 }
 
 /** inteiro seguro de lo a hi. NaN, Infinity, fração, string, null, boolean: não. */
@@ -159,7 +174,8 @@ export function quoteSpend(item: string, qty: number, day: string): { unitPrice:
   if (!isSpendItem(item) || !intIn(qty, 1, MAX_SPEND_QTY)) return null
   const n = dayNumber(day)
   if (!Number.isInteger(n)) return null
-  const unitPrice = precoDoDia(ITENS_PRECO[item], n, 1, ECONOMIA)
+  // serviço: o preço fixo da tabela, qualquer dia
+  const unitPrice = isServiceItem(item) ? SERVICE_PRICES[item]! : precoDoDia(ITENS_PRECO[item], n, 1, ECONOMIA)
   const total = totalDe(unitPrice, qty, ECONOMIA)
   return unitPrice > 0 && total > 0 ? { unitPrice, total } : null
 }
