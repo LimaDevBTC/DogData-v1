@@ -18,12 +18,12 @@
  *
  * ⚠️ E NÃO VOLTE A DEFINIR `images` solto numa página. Importe daqui.
  */
-// A cidade usa o convite gerado por scripts/dogcity-invite.mjs.
+// Convite com o mapa da cidade. Use outro nome de arquivo ao trocar a imagem.
 // A raiz do DogData mantém sua própria imagem.
-export const OG_URL = 'https://dogcity.space/landing/v3/og/dogcity-invite-v1.jpg'
+export const OG_URL = 'https://dogcity.space/landing/v3/og/dogcity-fair-play.jpg'
 
 export const OG_ALT =
-  'Come explore DogCity. Play right in your browser. A player in an orange dog hoodie walks along the waterfront at night.'
+  'Welcome to DogCity — Fair Bitcoin World. A map of the city around Satoshi Plaza. Walk. Drive. Sail. Play in your browser.'
 
 export const OG_IMAGE = { url: OG_URL, width: 1200, height: 630, alt: OG_ALT }
 

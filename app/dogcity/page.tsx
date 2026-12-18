@@ -67,9 +67,9 @@ import { parseMintB, type MintBInfo } from "./landing/mint-state"
 const DESCRIPTION =
   "70,714 lots on real lunar terrain, decided by Bitcoin block 966,670. The mint is open: every lot becomes a deed on Bitcoin, and a building licence builds on it. Find yours."
 
-const CARD_TITLE = "Jump into DogCity and explore the Moon"
+const CARD_TITLE = "Welcome to DogCity — Fair Bitcoin World"
 const CARD_DESCRIPTION =
-  "Walk through Satoshi Plaza, hop in a car or sail across the bay. Play right in your browser."
+  "Explore a living city on the Moon. Drive, sail, meet other players and discover a world built on Bitcoin. Play directly in your browser."
 
 export const metadata: Metadata = {
   title: "DogCity · Every lot becomes a deed on Bitcoin",
