@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T15:31:09.798618+00:00",
+  "generated_at": "2026-12-18T16:31:06.427744+00:00",
   "data_source": {
     "forensic_behavioral_analysis": "data/forensic_behavioral_analysis.json",
     "chain_stats_jsonl": "data/diamond_paws_analysis/chain_stats.jsonl",
@@ -22,11 +22,11 @@
     "pct_of_supply": 19.239385332
   },
   "lost_relaxed": {
-    "count": 2983,
-    "pct_of_diamond_paws": 15.895768943834595,
-    "dog_locked": 2843819976.0,
-    "pct_of_diamond_paws_dog": 14.781241328276757,
-    "pct_of_supply": 2.8438199760000002
+    "count": 2982,
+    "pct_of_diamond_paws": 15.890440157732069,
+    "dog_locked": 2842930170.0,
+    "pct_of_diamond_paws_dog": 14.776616409212838,
+    "pct_of_supply": 2.84293017
   },
   "lost_strict": {
     "count": 1,
@@ -36,21 +36,21 @@
     "pct_of_supply": 0.0008898059999999999
   },
   "active_after_airdrop": {
-    "count": 15783,
-    "pct_of_diamond_paws": 84.1042310561654,
-    "dog_held": 16395565356.0,
+    "count": 15784,
+    "pct_of_diamond_paws": 84.10955984226793,
+    "dog_held": 16396455162.0,
     "spent_txo_buckets": {
       "100+": 1835,
       "21-100": 4085,
-      "6-20": 5131,
+      "6-20": 5132,
       "2-5": 2836,
       "1": 1896
     },
     "note": "These wallets sent something (BTC, other runes\u2026) but their DOG balance equals the airdrop amount \u2014 they're alive HODLers, not lost."
   },
   "funded_after_airdrop_but_unspent": {
-    "count": 2983,
-    "dog_in_these_wallets": 2843819976.0,
+    "count": 2982,
+    "dog_in_these_wallets": 2842930170.0,
     "interpretation": "Received passive deposits (dust attacks, later airdrops, etc.) but never spent. Still 'lost relaxed' \u2014 incoming proves nothing about key control.",
     "extra_deposits_distribution": {
       "1_to_2": {
@@ -62,8 +62,8 @@
         "dog": 309652488.0
       },
       "6_to_20": {
-        "wallets": 2034,
-        "dog": 1949564946.0
+        "wallets": 2033,
+        "dog": 1948675140.0
       },
       "21_to_100": {
         "wallets": 553,
@@ -79,11 +79,11 @@
     "lost_relaxed": {
       "p2tr": 2870,
       "p2pkh": 65,
-      "p2sh": 48
+      "p2sh": 47
     },
     "active": {
       "p2tr": 13197,
-      "p2sh": 323,
+      "p2sh": 324,
       "p2wpkh/p2wsh": 2120,
       "p2pkh": 143
     }
