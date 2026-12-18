@@ -123,6 +123,31 @@ test('ataque: gastar acima do saldo responde 402 e não mexe em nada', async () 
   assert.equal(s.ledger.get(W)!.filter((l) => l.kind === 'spend').length, 0)
 })
 
+// ── a chamada do veículo pelo DOG Phone (serviço de preço fixo, 18/12/2026) ──────────────────────────────────────
+test('serviço: a chamada do veículo cobra o preço FIXO (moto 10, carro 25, heli 60) em qualquer dia', async () => {
+  const s = store()
+  await earnPoints(s, W, { source: 'venda', amount: 200, ref: ref() })
+  for (const [item, preco, dia] of [['chamada_moto', 10, DAY], ['chamada_carro', 25, '2026-12-25'], ['chamada_heli', 60, '2027-03-01']] as const) {
+    const antes = s.balances.get(W)!
+    const r = await spendPoints(s, W, { item, qty: 1, ref: ref() }, dia)
+    assert.equal(r.status, 200, item)
+    assert.equal(r.body.unitPrice, preco)
+    assert.equal(r.body.debited, preco)
+    assert.equal(s.balances.get(W), antes - preco)
+  }
+})
+
+test('serviço: chamada sem saldo responde 402 e não debita; item inventado continua recusado', async () => {
+  const s = store()
+  await earnPoints(s, W, { source: 'venda', amount: 20, ref: ref() })
+  const r = await spendPoints(s, W, { item: 'chamada_heli', qty: 1, ref: ref() }, DAY)
+  assert.equal(r.status, 402)
+  assert.equal(s.balances.get(W), 20)
+  const x = await spendPoints(s, W, { item: 'chamada_tanque', qty: 1, ref: ref() }, DAY)
+  assert.equal(x.status, 400)
+  assert.equal(x.body.error, 'invalid_item')
+})
+
 test('ataque: comprar carro sem saldo responde 402 com quanto falta, sem carro', async () => {
   const s = store()
   await earnPoints(s, W, { source: 'venda', amount: 300, ref: ref() })
