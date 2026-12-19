@@ -21,6 +21,8 @@ export interface LinhasCitizens {
   contas: { id: string; address: string }[]
   perfis: { address: string; handle: string | null }[]
   xs: { account: string; x_handle: string; x_created_at: string; followers: number | null; linked_at: string }[]
+  /** o Discord vinculado (066, dogcity_citizen_discord): nome, id e se o bot já deu o cargo */
+  discords?: { account: string; discord_id: string; discord_name: string | null; role_state: string; linked_at: string }[]
   alocacoes: { citizen: string; slot: number; state: string; amount_dog: number | string; address: string; approved_at: string | null; paid_txid: string | null; paid_at: string | null }[]
   /** x.min_age_days da regra em vigor (null = sem conferência de idade) */
   xIdadeMinDias: number | null
@@ -48,6 +50,7 @@ export function resumirCitizens(l: LinhasCitizens, agora: number) {
   const endereco = new Map(l.contas.map((c) => [c.id, c.address]))
   const handle = new Map(l.perfis.map((p) => [p.address, p.handle]))
   const xDe = new Map(l.xs.map((x) => [x.account, x]))
+  const discordDe = new Map((l.discords ?? []).map((d) => [d.account, d]))
   const alocDe = new Map(l.alocacoes.map((a) => [a.citizen, a]))
   const feitasDe = new Map<string, Map<string, string>>()
   for (const p of l.progresso) {
@@ -60,6 +63,7 @@ export function resumirCitizens(l: LinhasCitizens, agora: number) {
   const pessoas = l.inscricoes.map((e) => {
     const conta = endereco.get(e.account) ?? e.login_address
     const x = xDe.get(e.account)
+    const dc = discordDe.get(e.account)
     const idadeX = x ? Math.floor((agora - Date.parse(x.x_created_at)) / DIA_MS) : null
     const feitas = feitasDe.get(e.id) ?? new Map<string, string>()
     const aloc = alocDe.get(e.id)
@@ -69,6 +73,7 @@ export function resumirCitizens(l: LinhasCitizens, agora: number) {
       handle: handle.get(conta) ?? null,
       carteira: conta,
       x: x ? { handle: x.x_handle, idadeDias: idadeX, seguidores: x.followers, ok: l.xIdadeMinDias == null || (idadeX ?? 0) >= l.xIdadeMinDias } : null,
+      discord: dc ? { nome: dc.discord_name, id: dc.discord_id, cargo: dc.role_state, em: dc.linked_at } : null,
       inscritoEm: e.created_at,
       etapa: etapa(e.state, aloc),
       ordem: e.seq == null ? null : n(e.seq),
@@ -97,6 +102,7 @@ export function resumirCitizens(l: LinhasCitizens, agora: number) {
     funil: {
       inscritos: pessoas.length,
       xOk: pessoas.filter((p) => p.x?.ok).length,
+      discord: pessoas.filter((p) => p.discord).length,
       missoesCompletas: pessoas.filter((p) => p.faltam.length === 0).length,
       claim: conta('claim'),
       aprovados: conta('aprovado'),
@@ -128,10 +134,11 @@ export async function lerCitizens(db: SupabaseClient, agora = Date.now(), campan
   const ids = inscricoes.map((e) => e.id)
   const contasIds = [...new Set(inscricoes.map((e) => e.account))]
   const versao = (campanhas[0] as { rules_version?: number } | undefined)?.rules_version
-  const [progresso, contas, xs, regras] = await Promise.all([
+  const [progresso, contas, xs, discords, regras] = await Promise.all([
     ids.length ? linhas(db.from('dogcity_citizen_mission_progress').select('citizen, mission, state, done_at').in('citizen', ids).limit(TETO), 'progresso') : [],
     contasIds.length ? linhas(db.from('dogcity_phone_account').select('id, address').in('id', contasIds).limit(TETO), 'contas') : [],
     contasIds.length ? linhas(db.from('dogcity_citizen_x').select('account, x_handle, x_created_at, followers, linked_at').in('account', contasIds).limit(TETO), 'x') : [],
+    contasIds.length ? linhas(db.from('dogcity_citizen_discord').select('account, discord_id, discord_name, role_state, linked_at').in('account', contasIds).limit(TETO), 'discord') : [],
     versao == null ? [] : linhas(db.from('dogcity_citizen_campaign_rule').select('config').eq('campaign_id', campanha).eq('version', versao).limit(1), 'regra'),
   ])
   const enderecos = [...new Set([...(contas as { address: string }[]).map((c) => c.address), ...inscricoes.map((e) => e.login_address)])]
@@ -140,7 +147,7 @@ export async function lerCitizens(db: SupabaseClient, agora = Date.now(), campan
   const idade = Number(cfg?.x?.min_age_days)
   return resumirCitizens(
     {
-      missoes, inscricoes, progresso, contas, perfis, xs, alocacoes,
+      missoes, inscricoes, progresso, contas, perfis, xs, discords, alocacoes,
       xIdadeMinDias: Number.isFinite(idade) && idade > 0 ? idade : null,
     } as LinhasCitizens,
     agora,
