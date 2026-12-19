@@ -23,7 +23,7 @@
 export const OG_URL = 'https://dogcity.space/landing/v3/og/dogcity-fair-play.jpg'
 
 export const OG_ALT =
-  'Welcome to DogCity — Fair Bitcoin World. A map of the city around Satoshi Plaza. Walk. Drive. Sail. Play in your browser.'
+  'Welcome to DogCity: Fair Bitcoin World. A map of the city around Satoshi Plaza. Walk. Drive. Sail. Play in your browser.'
 
 export const OG_IMAGE = { url: OG_URL, width: 1200, height: 630, alt: OG_ALT }
 
