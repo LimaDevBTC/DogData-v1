@@ -18,16 +18,12 @@
  *
  * ⚠️ E NÃO VOLTE A DEFINIR `images` solto numa página. Importe daqui.
  */
-// 06/12/2026, decisao do fundador ("tudo pro dogcity"): toda pagina da cidade serve o cartao da landing, FAIR BITCOIN WORLD
-// (fonte em scripts/marca/og_landing.html no dogcity-mundo). A raiz do DogData (www.dogdata.xyz) tem o cartao proprio,
-// "DOG DATA, POWERING DOG·CITY" (OG_DOGDATA abaixo, fonte scripts/marca/og_dogdata.html). As duas imagens moram em
-// public/landing/v3/og/ e saem por dogcity.space, nunca por dogdata.xyz. O `og-dogcity-v2.jpg` esta aposentado.
-// Conferir antes e depois de publicar: `node scripts/marca/og_conferir.mjs` no dogcity-mundo.
-export const OG_URL = 'https://dogcity.space/landing/v3/og/dogcity-fair-2026-12.jpg'
+// Convite com o mapa da cidade. Use outro nome de arquivo ao trocar a imagem.
+// A raiz do DogData mantém sua própria imagem.
+export const OG_URL = 'https://dogcity.space/landing/v3/og/dogcity-fair-play.jpg'
 
 export const OG_ALT =
-  'DOG·CITY, Fair Bitcoin World: the city plan in perspective around Satoshi Plaza. ' +
-  '70,714 lots, each one a deed on Bitcoin.'
+  'Welcome to DogCity — Fair Bitcoin World. A map of the city around Satoshi Plaza. Walk. Drive. Sail. Play in your browser.'
 
 export const OG_IMAGE = { url: OG_URL, width: 1200, height: 630, alt: OG_ALT }
 

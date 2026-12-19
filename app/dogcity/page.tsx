@@ -23,6 +23,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { parseRecentDeeds, type RecentDeed } from "./sections/onchain-live-data"
+import { OG_IMAGE } from "@/lib/og"
 import type { Metadata } from "next"
 import { headers } from "next/headers"
 import { preload } from "react-dom"
@@ -66,17 +67,10 @@ import { parseMintB, type MintBInfo } from "./landing/mint-state"
 const DESCRIPTION =
   "70,714 lots on real lunar terrain, decided by Bitcoin block 966,670. The mint is open: every lot becomes a deed on Bitcoin, and a building licence builds on it. Find yours."
 
-// O OG da landing (29/11/2026): a carta da cidade com o wordmark, na familia do OG do jogo (play.dogcity.space), com a frase do
-// produto (escritura + licenca). Fonte: scripts/marca/og_landing.html no dogcity-mundo (public/landing/v3/og/). Antes: o quadro
-// noturno da Terra sobre o domo (dogcity-earthrise-v2.jpg, 18/10). ARQUIVO NOVO com nome novo a cada troca: o X e o
-// WhatsApp guardam a imagem pela URL. O lib/og.ts segue servindo as outras páginas.
-// 02/12/2026: o cartao FAIR BITCOIN WORLD (dogcity-mundo #647, Vava; o texto dentro da area segura do recorte do X no celular), com o
-// titulo e a descricao do cartao proprios; a DESCRIPTION da pagina (Google) fica a de sempre
-const OG_V3 = "https://dogcity.space/landing/v3/og/dogcity-fair-2026-12.jpg"
-const CARD_TITLE = "A whole city on Bitcoin. Your lot is waiting."
+const CARD_TITLE = "Welcome to DogCity — Fair Bitcoin World"
 const CARD_DESCRIPTION =
-  "One lot for every $DOG wallet at block 966,670, in a city you walk, drive and sail in your browser. Mint yours as a deed on Bitcoin and build your house on it."
-const CARD_ALT = "DOG·CITY, Fair Bitcoin World: the city plan in perspective around Satoshi Plaza. 70,714 lots, each one a deed on Bitcoin."
+  "Explore a living city on the Moon. Drive, sail, meet other players and discover a world built on Bitcoin. Play directly in your browser."
+
 export const metadata: Metadata = {
   title: "DogCity · Every lot becomes a deed on Bitcoin",
   description: DESCRIPTION,
@@ -86,13 +80,13 @@ export const metadata: Metadata = {
     type: "website",
     url: "https://dogcity.space/",
     siteName: "DogCity",
-    images: [{ url: OG_V3, width: 1200, height: 630, alt: CARD_ALT }],
+    images: [OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title: CARD_TITLE,
     description: CARD_DESCRIPTION,
-    images: [{ url: OG_V3, alt: CARD_ALT }],
+    images: [OG_IMAGE],
   },
 }
 
