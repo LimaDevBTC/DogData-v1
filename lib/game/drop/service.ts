@@ -10,14 +10,15 @@
 import { heldLotsOf, type MintHolder } from '@/lib/dog/licence-lot'
 import { janela, janelaAtual, proximaJanela, type Janela } from './relogio'
 import { pontoDoSlot, zonaDoSlot, type Ponto } from './lugar'
+import { caixaEm, solturaDoSlot } from './deriva'
 import type { ClaimRow, DropStore } from './store'
 
 export interface Reply { status: number; body: Record<string, unknown> }
 const reply = (status: number, body: Record<string, unknown>): Reply => ({ status, body })
 
 export const PREMIO_DOG = 10_000
-/** a caixa só abre a até isto do ponto */
-export const RAIO_ABRIR_M = 6
+/** a caixa só abre a até isto do ponto (centro da caixa; ela tem 1,3 m de largura). 20/12: era 6 m, o fundador pediu colado na caixa */
+export const RAIO_ABRIR_M = 2
 /** o último ping do rastro tem de estar a até isto do ponto */
 export const RAIO_RASTRO_M = 15
 /** velocidade máxima plausível entre duas amostras (m/s) */
@@ -29,7 +30,10 @@ export const JANELA_RASTRO_MS = 60_000
 export const MUNDO_MAX = 12_000
 const DIA_MS = 86_400_000
 export const HISTORICO = 60
-/** o ponto exato sai junto com o cargueiro, que aparece 35 s antes da soltura e precisa dele para a rota (o mapa nunca mostra) */
+/**
+ * A SOLTURA sai junto com o cargueiro, que aparece 35 s antes da soltura e precisa dela para a rota. O POUSO (x, z, water) só sai
+ * no landAt: na queda a API entrega só onde a caixa está agora (`box`), e o vento a leva (deriva.ts). Até 20/12 o pouso saía aqui.
+ */
 export const REVELA_ANTES_MS = 40_000
 
 export interface DropDeps {
@@ -85,7 +89,12 @@ export async function readDrop(deps: DropDeps): Promise<Reply> {
   const ponto = atual ? pontoDoSlot(atual.slot, deps.segredo, deps.pontos) : null
   let current: Record<string, unknown> | null = null
   if (atual && ponto) {
-    const liberado = now >= atual.dropAt - REVELA_ANTES_MS
+    const soltura = now >= atual.dropAt - REVELA_ANTES_MS
+    const pousou = now >= atual.landAt
+    const caindo = now >= atual.dropAt && !pousou
+    const s = soltura && deps.segredo ? solturaDoSlot(atual.slot, deps.segredo, ponto) : null
+    const b = caindo && deps.segredo ? caixaEm(atual.slot, deps.segredo, ponto, atual.dropAt, atual.landAt, now) : null
+    const r1 = (v: number) => Math.round(v * 10) / 10
     const c = await claimado(deps, atual.slot)
     let handle: string | null = null
     if (c) {
@@ -95,8 +104,10 @@ export async function readDrop(deps: DropDeps): Promise<Reply> {
       slot: atual.slot, kind: atual.kind, amount: PREMIO_DOG,
       announceAt: atual.announceAt, dropAt: atual.dropAt, landAt: atual.landAt, expiresAt: atual.expiresAt,
       zone: zonaDoSlot(atual.slot, deps.segredo, ponto),
-      x: liberado ? ponto.x : null, z: liberado ? ponto.z : null,
-      water: liberado ? ponto.agua === true : null,
+      release: s ? { x: r1(s.x), z: r1(s.z) } : null,
+      box: b ? { x: r1(b.x), z: r1(b.z), vx: Math.round(b.vx * 100) / 100, vz: Math.round(b.vz * 100) / 100 } : null,
+      x: pousou ? ponto.x : null, z: pousou ? ponto.z : null,
+      water: pousou ? ponto.agua === true : null,
       claimed: c ? { handle, wallet: carteiraCurta(c.wallet), at: c.at } : null,
     }
   }
@@ -143,7 +154,7 @@ export async function claimDrop(deps: DropDeps, wallet: string, body: unknown): 
   const ponto = atual ? pontoDoSlot(atual.slot, deps.segredo, deps.pontos) : null
   if (!atual || !ponto || atual.slot !== p.slot || now < atual.landAt || now >= atual.expiresAt) return reply(409, { error: 'not_open' })
 
-  // 2. a posição está a até 6 m do ponto
+  // 2. a posição está a até RAIO_ABRIR_M (2 m) do ponto
   if (dist(p, ponto) > RAIO_ABRIR_M) return reply(422, { error: 'too_far' })
 
   // 3. o caminho: >= 3 pings bons nos últimos 60 s, cada passo <= 70 m/s, o último a até 15 m do ponto, sem suspeita

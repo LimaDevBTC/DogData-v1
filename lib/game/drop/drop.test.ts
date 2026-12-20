@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import type { MintHolder } from '@/lib/dog/licence-lot'
 import { indiceDoSlot, pontoDoSlot, PONTOS_CANDIDATOS, RAIO_ZONA_M, SEGREDO_MIN, zonaDoSlot } from './lugar'
 import { janela } from './relogio'
+import { caixaEm, nosDaPonte, solturaDoSlot, SOLTURA_MAX_M, SOLTURA_MIN_M } from './deriva'
 import { PREMIO_DOG, REVELA_ANTES_MS, claimDrop, carteiraCurta, parseAcao, pingDrop, readDrop, readHistory, type DropDeps } from './service'
 import { MemoryDropStore } from './store-memory'
 
@@ -148,7 +149,7 @@ function proximoSlot(slot: string): string {
 
 // ── GET /api/game/drop ─────────────────────────────────────────────────────
 
-test('GET: desde o aviso traz a zona, mas só revela x/z/water quando o cargueiro aparece (dropAt - REVELA_ANTES_MS)', async () => {
+test('GET: desde o aviso traz a zona; a soltura sai com o cargueiro, a caixa só na queda e o pouso (x/z/water) só no landAt', async () => {
   const deps = montar({ now: J.announceAt - 1 })
   let r = await readDrop(deps)
   assert.equal((r.body as any).current, null)
@@ -162,12 +163,28 @@ test('GET: desde o aviso traz a zona, mas só revela x/z/water quando o cargueir
   assert.ok(Math.hypot(c.zone.x - P.x, c.zone.z - P.z) <= c.zone.r)
   assert.equal(c.announceAt, J.announceAt); assert.equal(c.landAt, J.landAt); assert.equal(c.expiresAt, J.expiresAt)
   assert.equal((r.body as any).next.slot, '2026-12-04-noon')
+  assert.equal(c.release, null); assert.equal(c.box, null)
   deps.estado.now = J.dropAt - REVELA_ANTES_MS - 1
-  assert.equal(((await readDrop(deps)).body as any).current.x, null)
+  assert.equal(((await readDrop(deps)).body as any).current.release, null)
   deps.estado.now = J.dropAt - REVELA_ANTES_MS
+  const solta = ((await readDrop(deps)).body as any).current
+  const d = Math.hypot(solta.release.x - P.x, solta.release.z - P.z)
+  assert.ok(d >= SOLTURA_MIN_M - 0.1 && d <= SOLTURA_MAX_M + 0.1, `a soltura fica a 250..500 m do pouso (${d})`)
+  assert.equal(solta.x, null); assert.equal(solta.z, null); assert.equal(solta.water, null); assert.equal(solta.box, null)
+  assert.deepEqual(solta.zone, c.zone, 'a zona não muda')
+  // na queda: só a caixa de agora, nunca o pouso
+  for (const f of [0.001, 0.3, 0.5, 0.9, 0.999]) {
+    deps.estado.now = Math.round(J.dropAt + f * (J.landAt - J.dropAt))
+    const q = ((await readDrop(deps)).body as any).current
+    assert.equal(q.x, null); assert.equal(q.z, null); assert.equal(q.water, null)
+    assert.ok(Number.isFinite(q.box.x) && Number.isFinite(q.box.vx))
+    assert.deepEqual(q.release, solta.release)
+  }
+  deps.estado.now = J.landAt
   const liberado = ((await readDrop(deps)).body as any).current
   assert.equal(liberado.x, P.x); assert.equal(liberado.z, P.z)
   assert.equal(liberado.water, P.agua === true)
+  assert.equal(liberado.box, null)
   assert.deepEqual(liberado.zone, c.zone, 'a zona não muda quando o ponto é liberado')
   deps.estado.now = J.expiresAt
   assert.equal(((await readDrop(deps)).body as any).current, null)
@@ -276,17 +293,17 @@ test('claim 1: sem DROP_SECRET não há caixa: 409 not_open', async () => {
   assert.equal((await claimNoPonto(deps)).status, 409)
 })
 
-test('claim 2: a mais de 6 m do ponto é 422 too_far', async () => {
+test('claim 2: a mais de 2 m do ponto é 422 too_far (era 6 m até 20/12)', async () => {
   const deps = montar()
   await caminhar(deps, A)
-  const r = await claimDrop(deps, A, { slot: SLOT, x: P.x + 6.5, z: P.z })
+  const r = await claimDrop(deps, A, { slot: SLOT, x: P.x + 2.5, z: P.z })
   assert.deepEqual([r.status, r.body], [422, { error: 'too_far' }])
 })
 
-test('claim 2: 6 m exatos ainda abrem', async () => {
+test('claim 2: 2 m exatos ainda abrem', async () => {
   const deps = montar()
   await caminhar(deps, A)
-  assert.equal((await claimDrop(deps, A, { slot: SLOT, x: P.x + 3, z: P.z + Math.sqrt(27) })).status, 200)
+  assert.equal((await claimDrop(deps, A, { slot: SLOT, x: P.x + 1.2, z: P.z + 1.6 })).status, 200)
 })
 
 test('claim 3: sem pings, com 2 pings, com pings velhos, de longe ou saltando: 422 no_trail', async () => {
@@ -434,4 +451,43 @@ test('histórico: ordem do mais novo ao mais velho, no máximo 60', async () => 
   assert.equal(h.drops.length, 60)
   assert.ok(h.drops[0].at > h.drops[59].at)
   assert.equal(h.drops[0].handle, null)
+})
+
+// ── a deriva da caixa (20/12) ──────────────────────────────────────────────
+
+test('deriva: começa na soltura, termina no pouso, contínua, e é determinística pelo segredo', () => {
+  const s = solturaDoSlot(SLOT, SEGREDO, P)
+  const ini = caixaEm(SLOT, SEGREDO, P, J.dropAt, J.landAt, J.dropAt + 1)
+  assert.ok(Math.hypot(ini.x - s.x, ini.z - s.z) < 2)
+  const fim = caixaEm(SLOT, SEGREDO, P, J.dropAt, J.landAt, J.landAt - 1)
+  assert.ok(Math.hypot(fim.x - P.x, fim.z - P.z) < 2)
+  let ant = ini
+  for (let t = J.dropAt + 500; t < J.landAt; t += 500) {
+    const c = caixaEm(SLOT, SEGREDO, P, J.dropAt, J.landAt, t)
+    assert.ok(Math.hypot(c.x - ant.x, c.z - ant.z) < 25, 'sem salto')
+    // a velocidade bate com o caminho
+    const c2 = caixaEm(SLOT, SEGREDO, P, J.dropAt, J.landAt, t + 100)
+    assert.ok(Math.abs((c2.x - c.x) / 0.1 - c.vx) < 0.5 || Math.floor((t - J.dropAt) / 10_000) !== Math.floor((t + 100 - J.dropAt) / 10_000))
+    ant = c
+  }
+  assert.deepEqual(caixaEm(SLOT, SEGREDO, P, J.dropAt, J.landAt, J.dropAt + 77_000), caixaEm(SLOT, SEGREDO, P, J.dropAt, J.landAt, J.dropAt + 77_000))
+  assert.notDeepEqual(nosDaPonte(SLOT, SEGREDO, 210_000), nosDaPonte(SLOT, SEGREDO + 'x', 210_000))
+})
+
+test('deriva: no meio da queda, a caixa de agora e a soltura não entregam o pouso (erro médio > 100 m)', () => {
+  // o atacante sabe a fórmula: estima L = (P(f) - S(1 - f)) / f. Mede o erro em muitos slots
+  const erros: number[] = []
+  for (let d = 1; d <= 200; d++) {
+    const slot = `2027-${String((d % 12) + 1).padStart(2, '0')}-${String((d % 28) + 1).padStart(2, '0')}-${d % 2 ? 'noon' : 'midnight'}`
+    const j = janela(slot)!
+    const L = { x: 1000, z: -500 }
+    const s = solturaDoSlot(slot, SEGREDO, L)
+    const f = 0.5
+    const c = caixaEm(slot, SEGREDO, L, j.dropAt, j.landAt, j.dropAt + f * (j.landAt - j.dropAt))
+    const ex = (c.x - s.x * (1 - f)) / f
+    const ez = (c.z - s.z * (1 - f)) / f
+    erros.push(Math.hypot(ex - L.x, ez - L.z))
+  }
+  const media = erros.reduce((a, b) => a + b, 0) / erros.length
+  assert.ok(media > 100, `erro médio ${media.toFixed(0)} m`)
 })
