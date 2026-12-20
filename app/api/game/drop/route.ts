@@ -3,7 +3,9 @@
  *
  * GET /api/game/drop -> 200 { now, current, next }
  *   current: null fora de announceAt..expiresAt (e sem DROP_SECRET no servidor: falha fechada); com ele { slot, kind, amount,
- *   announceAt, dropAt, landAt, expiresAt, x, z, claimed: null | { handle, wallet (curta), at } }. Tempos em ms (época Unix).
+ *   announceAt, dropAt, landAt, expiresAt, zone, release, box, x, z, water, claimed: null | { handle, wallet (curta), at } }.
+ *   Tempos em ms (época Unix). 20/12: `release` (a soltura do cargueiro) sai 40 s antes do dropAt; `box` { x, z, vx, vz } é a
+ *   caixa AGORA, só na queda (o vento a leva: lib/game/drop/deriva.ts); x, z e water (o pouso) só a partir do landAt.
  *   429 do freio por IP; 503 se o prazo estoura. Cache de no máximo 2 s.
  * Contrato: FRENTE_DROPS_0312.md.
  */
