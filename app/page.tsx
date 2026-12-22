@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { useRouter } from "next/navigation"
 import Image from "next/image"
 import { Layout } from "@/components/layout"
 import { LoadingScreen } from "@/components/loading-screen"
@@ -104,7 +103,6 @@ interface DogRuneData {
 
 
 export default function OverviewPage() {
-  const router = useRouter()
   const [stats, setStats] = useState<DogStats | null>(null)
   const [runeData, setRuneData] = useState<DogRuneData | null>(null)
   const [krakenChange, setKrakenChange] = useState<number>(0)
@@ -122,14 +120,9 @@ export default function OverviewPage() {
   const FALLBACK_TOTAL_HOLDERS = (dogStatsFallback as any)?.totalHolders ?? 0
   const FALLBACK_ACTIVE_ADDRESSES = (dogStatsFallback as any)?.activeAddresses ?? FALLBACK_TOTAL_HOLDERS
 
-  // First screen of every new browser session: the DogCity landing at /dogcity.
-  // /donate keeps serving the previous page for anyone who goes there directly
-  // or follows an existing link.
-  useEffect(() => {
-    if (typeof window !== 'undefined' && !sessionStorage.getItem('dogdata-session')) {
-      router.replace('/dogcity')
-    }
-  }, [router])
+  // 22/12/2026 (fundador): a entrada do DogData volta a ser o overview. A landing da DogCity
+  // mora em dogcity.space (o middleware serve /dogcity na raiz daquele dominio), entao o
+  // desvio para /dogcity na primeira visita da sessao saiu daqui.
 
   useEffect(() => {
     const fetchData = async () => {
