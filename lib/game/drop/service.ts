@@ -141,8 +141,13 @@ export async function pingDrop(deps: DropDeps, wallet: string, body: unknown): P
 
 /**
  * POST /api/game/drop/claim { slot, x, z }, as conferências NESTA ordem:
- *   1 not_open 409 | 2 too_far 422 | 3 no_trail 422 | 4 not_owner 403 (mint mudo: 503 not_ready) | 5 daily_limit 409
- *   6 grava atômico: already_claimed 409 | sucesso 200 { ok, amount, slot }
+ *   1 not_open 409 | 1b already_claimed 409 (a caixa ja' foi aberta) | 2 too_far 422 | 3 no_trail 422
+ *   | 4 not_owner 403 (mint mudo: 503 not_ready) | 5 daily_limit 409 | 6 grava atômico: already_claimed 409 | sucesso 200
+ *
+ * 23/12/2026 (drop do meio-dia): quem chegou 8 s depois do ganhador ouviu "chegue andando ate' a caixa", porque a suspeita
+ * vinha antes de saber que a caixa ja' tinha dono. Agora a caixa aberta responde primeiro. E a suspeita so' vale dentro da
+ * janela do rastro (60 s): duas amostras 25 ms e 113 m afastadas logo ao chegar (duas abas na mesma carteira) bloqueavam a
+ * carteira pelo slot inteiro, mesmo andando 2 minutos depois. O salto em si continua descartado (o rastro nao o usa).
  */
 export async function claimDrop(deps: DropDeps, wallet: string, body: unknown): Promise<Reply> {
   const p = parseAcao(body)
@@ -154,11 +159,14 @@ export async function claimDrop(deps: DropDeps, wallet: string, body: unknown): 
   const ponto = atual ? pontoDoSlot(atual.slot, deps.segredo, deps.pontos) : null
   if (!atual || !ponto || atual.slot !== p.slot || now < atual.landAt || now >= atual.expiresAt) return reply(409, { error: 'not_open' })
 
+  // 1b. a caixa ja' foi aberta: quem chega depois ouve isso, e nao uma recusa de caminho (a gravacao em 6 segue atomica)
+  if (await claimado(deps, atual.slot)) return reply(409, { error: 'already_claimed' })
+
   // 2. a posição está a até RAIO_ABRIR_M (2 m) do ponto
   if (dist(p, ponto) > RAIO_ABRIR_M) return reply(422, { error: 'too_far' })
 
-  // 3. o caminho: >= 3 pings bons nos últimos 60 s, cada passo <= 70 m/s, o último a até 15 m do ponto, sem suspeita
-  if (await deps.store.isSuspect(wallet, p.slot)) return reply(422, { error: 'no_trail' })
+  // 3. o caminho: >= 3 pings bons nos últimos 60 s, cada passo <= 70 m/s, o último a até 15 m do ponto, sem salto nesses 60 s
+  if (await deps.store.isSuspect(wallet, p.slot, now - JANELA_RASTRO_MS)) return reply(422, { error: 'no_trail' })
   const rastro = await deps.store.pingsSince(wallet, p.slot, now - JANELA_RASTRO_MS)
   if (rastro.length < PINGS_MIN) return reply(422, { error: 'no_trail' })
   for (let i = 1; i < rastro.length; i++) if (velocidade(rastro[i - 1], rastro[i]) > VEL_MAX) return reply(422, { error: 'no_trail' })

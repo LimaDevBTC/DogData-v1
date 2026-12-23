@@ -32,7 +32,8 @@ export interface DropStore {
   /** os pings bons da carteira no slot desde `since` (ms), em ordem de tempo */
   pingsSince(wallet: string, slot: string, since: number): Promise<PingRow[]>
   /** a carteira já foi marcada suspeita neste slot? */
-  isSuspect(wallet: string, slot: string): Promise<boolean>
+  /** alguma amostra impossivel no slot; com `since`, so' as de `since` em diante (a janela do rastro do claim) */
+  isSuspect(wallet: string, slot: string, since?: number): Promise<boolean>
   /** a carteira ganhou algum drop entre [from, to) (ms)? */
   claimedBetween(wallet: string, from: number, to: number): Promise<boolean>
   /** grava o ganhador, atômico */
@@ -99,9 +100,11 @@ export function dropStore(db: SupabaseClient, signal?: AbortSignal): DropStore {
       if (!Array.isArray(data)) return bad('dogcity_drop_ping')
       return data.map(pingDe)
     },
-    async isSuspect(wallet, slot) {
-      const { count, error } = await sig(db.from('dogcity_drop_ping').select('at', { count: 'exact', head: true })
-        .eq('wallet', wallet).eq('slot', slot).eq('suspect', true))
+    async isSuspect(wallet, slot, since) {
+      let q = db.from('dogcity_drop_ping').select('at', { count: 'exact', head: true })
+        .eq('wallet', wallet).eq('slot', slot).eq('suspect', true)
+      if (since !== undefined) q = q.gte('at', iso(since))
+      const { count, error } = await sig(q)
       if (error) throw new Error(`dogcity_drop_ping: ${error.message || 'database error'}`)
       return (count ?? 0) > 0
     },
