@@ -25,8 +25,8 @@ export class MemoryDropStore implements DropStore {
   async pingsSince(w: string, s: string, since: number) {
     return (this.pings.get(this.k(w, s)) ?? []).filter((p) => !p.suspect && p.at >= since).sort((a, b) => a.at - b.at)
   }
-  async isSuspect(w: string, s: string) {
-    return (this.pings.get(this.k(w, s)) ?? []).some((p) => p.suspect)
+  async isSuspect(w: string, s: string, since?: number) {
+    return (this.pings.get(this.k(w, s)) ?? []).some((p) => p.suspect && (since === undefined || p.at >= since))
   }
   async claimedBetween(wallet: string, from: number, to: number) {
     return [...this.claims.values()].some((c) => c.wallet === wallet && c.at >= from && c.at < to)
