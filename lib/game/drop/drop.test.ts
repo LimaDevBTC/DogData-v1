@@ -332,15 +332,36 @@ test('claim 3: sem pings, com 2 pings, com pings velhos, de longe ou saltando: 4
   assert.equal(pulo.store.claims.size, 0)
 })
 
-test('claim 3: carteira marcada suspeita no slot não abre, mesmo com bom caminho depois', async () => {
+test('claim 3: um salto antigo (fora dos 60 s do rastro) nao bloqueia quem depois anda até a caixa (23/12)', async () => {
   const deps = montar({ now: J.announceAt + 1 })
   await pingDrop(deps, A, { slot: SLOT, x: 0, z: 0 })
-  deps.estado.now += 1000
-  await pingDrop(deps, A, { slot: SLOT, x: 9000, z: 0 }) // marca suspeita
+  deps.estado.now += 25
+  await pingDrop(deps, A, { slot: SLOT, x: 9000, z: 0 }) // marca suspeita (duas abas na mesma carteira)
+  assert.equal(await deps.store.isSuspect(A, SLOT), true)
   deps.estado.now = J.landAt + 1000
   await caminhar(deps, A)
   const r = await claimNoPonto(deps)
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+})
+
+test('claim 3: um salto dentro dos 60 s do rastro ainda bloqueia: 422 no_trail', async () => {
+  const deps = montar()
+  await caminhar(deps, A)
+  await pingDrop(deps, A, { slot: SLOT, x: P.x + 9000, z: P.z }) // salto agora
+  const r = await claimNoPonto(deps)
   assert.deepEqual([r.status, r.body], [422, { error: 'no_trail' }])
+})
+
+test('claim 1b: com a caixa já aberta, quem chega depois (mesmo marcado suspeito, longe ou sem caminho) ouve already_claimed', async () => {
+  const deps = montar()
+  await caminhar(deps, A)
+  assert.equal((await claimNoPonto(deps, A)).status, 200)
+  await pingDrop(deps, B, { slot: SLOT, x: P.x, z: P.z })
+  await pingDrop(deps, B, { slot: SLOT, x: P.x + 9000, z: P.z }) // suspeita
+  for (const corpo of [{ slot: SLOT, x: P.x, z: P.z }, { slot: SLOT, x: P.x + 50, z: P.z }]) {
+    const r = await claimDrop(deps, B, corpo)
+    assert.deepEqual([r.status, r.body], [409, { error: 'already_claimed' }])
+  }
 })
 
 test('claim 3: o caminho de uma carteira não vale para outra', async () => {
@@ -433,12 +454,17 @@ test('claim: a ordem das conferências é a do contrato (cada recusa vem antes d
   await caminhar(c, A)
   await c.store.claim({ slot: '2026-12-04-noon', kind: 'noon', wallet: A, lot: LOTE, amount: 10000, x: 0, z: 0, at: c.estado.now })
   assert.equal(((await claimNoPonto(c)).body as any).error, 'not_owner')
-  // já ganhou no dia E o slot está tomado: daily_limit (5) antes de already_claimed (6)
+  // já ganhou no dia E o slot está tomado: a caixa aberta (1b) responde antes de daily_limit (5), desde 23/12
   const d = montar()
   await caminhar(d, A)
   await d.store.claim({ slot: '2026-12-04-noon', kind: 'noon', wallet: A, lot: LOTE, amount: 10000, x: 0, z: 0, at: d.estado.now })
   await d.store.claim({ slot: SLOT, kind: 'midnight', wallet: B, lot: LOTE, amount: 10000, x: 0, z: 0, at: d.estado.now })
-  assert.equal(((await claimNoPonto(d)).body as any).error, 'daily_limit')
+  assert.equal(((await claimNoPonto(d)).body as any).error, 'already_claimed')
+  // já ganhou no dia com o slot livre: daily_limit (5)
+  const e = montar()
+  await caminhar(e, A)
+  await e.store.claim({ slot: '2026-12-04-noon', kind: 'noon', wallet: A, lot: LOTE, amount: 10000, x: 0, z: 0, at: e.estado.now })
+  assert.equal(((await claimNoPonto(e)).body as any).error, 'daily_limit')
 })
 
 test('histórico: ordem do mais novo ao mais velho, no máximo 60', async () => {
